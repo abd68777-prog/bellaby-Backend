@@ -3,6 +3,7 @@
 use App\Exceptions\ApiExceptionRenderer;
 use App\Http\Middleware\EnsureIdempotency;
 use App\Http\Middleware\EnsurePermission;
+use App\Http\Middleware\LogConfidentialAccess;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -20,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->throttleApi();
         $middleware->alias([
             'idempotent' => EnsureIdempotency::class,
+            'log-access' => LogConfidentialAccess::class,
             'permission' => EnsurePermission::class,
         ]);
         // Before the URL's records are looked up: 403 must not tell which exist.

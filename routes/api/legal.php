@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth:clerk')->group(function (): void {
     Route::get('/disputes', NotImplementedController::class)->middleware('permission:disputes.view');
     Route::post('/disputes', NotImplementedController::class)->middleware('permission:disputes.manage');
-    Route::get('/disputes/{id}', NotImplementedController::class)->middleware('permission:disputes.view');
+    Route::get('/disputes/{id}', NotImplementedController::class)->middleware(['permission:disputes.view', 'log-access']);
     Route::post('/disputes/{id}/close-resolved', NotImplementedController::class)->middleware('permission:disputes.manage');
     Route::post('/disputes/{id}/complete-stage', NotImplementedController::class)->middleware('permission:disputes.manage');
     Route::post('/disputes/{id}/decision', NotImplementedController::class)->middleware('permission:disputes.decide');
