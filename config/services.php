@@ -14,6 +14,12 @@ return [
     |
     */
 
+    'clerk' => [
+        'secret_key' => env('CLERK_SECRET_KEY'),
+        'jwt_key' => env('CLERK_JWT_KEY'),
+        'authorized_parties' => array_filter(explode(',', (string) env('CLERK_AUTHORIZED_PARTIES', ''))),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],
