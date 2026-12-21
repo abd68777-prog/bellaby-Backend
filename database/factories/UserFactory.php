@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\SystemRole;
 use App\Enums\UserType;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -35,6 +36,11 @@ class UserFactory extends Factory
             'email' => null,
             'phone' => fake()->unique()->numerify('+9639########'),
         ]);
+    }
+
+    public function withRole(SystemRole $role): static
+    {
+        return $this->afterCreating(fn (User $user) => $user->assignRole($role));
     }
 
     public function deactivated(): static

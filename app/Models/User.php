@@ -2,18 +2,23 @@
 
 namespace App\Models;
 
+use App\Enums\ErrorCode;
 use App\Enums\UserType;
+use App\Exceptions\ApiException;
 use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
+use Spatie\Permission\Traits\HasRoles;
 
 /**
  * @property int $id
@@ -22,9 +27,11 @@ use Laravel\Sanctum\HasApiTokens;
  * @property ?string $email
  * @property ?string $phone
  * @property ?string $clerk_user_id
+ * @property ?int $agent_id
  * @property ?CarbonImmutable $deactivated_at
+ * @property Collection<int, Governorate> $governorates
  */
-#[Fillable(['name', 'type', 'email', 'phone'])]
+#[Fillable(['name', 'type', 'email', 'phone', 'agent_id'])]
 #[Hidden(['clerk_user_id'])]
 class User extends Authenticatable
 {
@@ -34,6 +41,7 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory;
 
+    use HasRoles;
     use Notifiable;
 
     protected static function booted(): void
@@ -49,6 +57,40 @@ class User extends Authenticatable
     public function isDeactivated(): bool
     {
         return $this->deactivated_at !== null;
+    }
+
+    /**
+     * Whoever acts by a temporary delegation may not decide on what is their
+     * own. The role that holds the permission itself may: nobody is above it.
+     *
+     * @param  ?int  ...$ownerIds  Who created the request or is its subject.
+     *
+     * @throws ApiException
+     */
+    public function ensureMayDecide(string $permission, ?int ...$ownerIds): void
+    {
+        if (in_array($this->id, $ownerIds, true) && ! $this->checkPermissionTo($permission)) {
+            throw new ApiException(ErrorCode::SelfDecisionForbidden);
+        }
+    }
+
+    /**
+     * Roles and permissions are shared by the `clerk` and `rep` guards; the
+     * package files them under one name.
+     */
+    public function guardName(): string
+    {
+        return config()->string('auth.defaults.guard');
+    }
+
+    /**
+     * The user's geographic scope.
+     *
+     * @return BelongsToMany<Governorate, $this>
+     */
+    public function governorates(): BelongsToMany
+    {
+        return $this->belongsToMany(Governorate::class);
     }
 
     /**

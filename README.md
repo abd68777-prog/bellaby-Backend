@@ -12,6 +12,7 @@ cp .env.example .env
 php artisan key:generate
 mysql -uroot -e "CREATE DATABASE bellaby; CREATE DATABASE bellaby_testing"
 php artisan migrate
+php artisan db:seed --class=RolesAndPermissionsSeeder   # الأدوار والصلاحيات من العقد؛ آمن للإعادة
 php artisan serve
 ```
 

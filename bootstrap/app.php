@@ -2,9 +2,11 @@
 
 use App\Exceptions\ApiExceptionRenderer;
 use App\Http\Middleware\EnsureIdempotency;
+use App\Http\Middleware\EnsurePermission;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -16,7 +18,12 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn () => null);
         $middleware->throttleApi();
-        $middleware->alias(['idempotent' => EnsureIdempotency::class]);
+        $middleware->alias([
+            'idempotent' => EnsureIdempotency::class,
+            'permission' => EnsurePermission::class,
+        ]);
+        // Before the URL's records are looked up: 403 must not tell which exist.
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsurePermission::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (): bool => true);

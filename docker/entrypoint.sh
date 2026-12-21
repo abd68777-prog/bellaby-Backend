@@ -12,9 +12,11 @@ fi
 mkdir -p storage/app/private storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs
 chown -R www-data:www-data storage bootstrap/cache 2>/dev/null || true
 
-# Set on the "app" service only, so migrations run once per start.
+# Set on the "app" service only, so this runs once per start. The seeder brings
+# the system roles and permissions in line with the API contract.
 if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
     php artisan migrate --force --no-interaction
+    php artisan db:seed --class=RolesAndPermissionsSeeder --force --no-interaction
 fi
 
 exec "$@"
