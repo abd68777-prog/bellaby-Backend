@@ -23,7 +23,7 @@ class EnsureIdempotencyTest extends TestCase
     {
         parent::setUp();
 
-        Route::middleware(['api', 'auth:sanctum', 'idempotent'])->post('/api/v1/idempotency-test', function (Request $request) {
+        Route::middleware(['api', 'auth:clerk', 'idempotent'])->post('/api/v1/idempotency-test', function (Request $request) {
             $request->validate(['name' => ['required']]);
             $user = User::factory()->create(['name' => $request->string('name')]);
 

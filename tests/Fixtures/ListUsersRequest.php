@@ -12,7 +12,7 @@ class ListUsersRequest extends ListRequest
         return [
             'name' => 'name',
             'created_at' => 'created_at',
-            'unverified_first' => fn (Builder $query) => $query->orderByRaw('email_verified_at is null desc'),
+            'deactivated_first' => fn (Builder $query) => $query->orderByRaw('deactivated_at is not null desc'),
         ];
     }
 

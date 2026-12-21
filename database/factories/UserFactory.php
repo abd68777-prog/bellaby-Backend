@@ -2,10 +2,9 @@
 
 namespace Database\Factories;
 
+use App\Enums\UserType;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 /**
  * @extends Factory<User>
@@ -13,12 +12,7 @@ use Illuminate\Support\Str;
 class UserFactory extends Factory
 {
     /**
-     * The current password being used by the factory.
-     */
-    protected static ?string $password;
-
-    /**
-     * Define the model's default state.
+     * A web user.
      *
      * @return array<string, mixed>
      */
@@ -26,20 +20,25 @@ class UserFactory extends Factory
     {
         return [
             'name' => fake()->name(),
+            'type' => UserType::Web,
             'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
-            'remember_token' => Str::random(10),
         ];
     }
 
     /**
-     * Indicate that the model's email address should be unverified.
+     * A field representative, who signs in with a phone.
      */
-    public function unverified(): static
+    public function rep(): static
     {
-        return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
+        return $this->state(fn (): array => [
+            'type' => UserType::Rep,
+            'email' => null,
+            'phone' => fake()->unique()->numerify('+9639########'),
         ]);
+    }
+
+    public function deactivated(): static
+    {
+        return $this->state(fn (): array => ['deactivated_at' => now()]);
     }
 }

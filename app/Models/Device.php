@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Models;
+
+use Carbon\CarbonImmutable;
+use Database\Factories\DeviceFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\NewAccessToken;
+
+/**
+ * A phone bound to a representative.
+ *
+ * @property int $id
+ * @property int $user_id
+ * @property string $identifier
+ * @property ?string $name
+ * @property ?string $app_version
+ * @property CarbonImmutable $bound_at
+ * @property ?CarbonImmutable $revoked_at
+ * @property User $user
+ */
+#[Fillable(['user_id', 'identifier', 'name', 'app_version', 'bound_at'])]
+class Device extends Model
+{
+    /** @use HasFactory<DeviceFactory> */
+    use HasFactory;
+
+    public function isRevoked(): bool
+    {
+        return $this->revoked_at !== null;
+    }
+
+    /**
+     * Signs the representative in on this device.
+     */
+    public function issueToken(): NewAccessToken
+    {
+        return DB::transaction(function (): NewAccessToken {
+            $token = $this->user->createToken('rep-app');
+            $token->accessToken->forceFill(['device_id' => $this->id])->save();
+
+            return $token;
+        });
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'bound_at' => 'immutable_datetime',
+            'last_sync_at' => 'immutable_datetime',
+            'revoked_at' => 'immutable_datetime',
+        ];
+    }
+}

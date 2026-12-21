@@ -69,12 +69,12 @@ class ListRequestTest extends TestCase
 
     public function test_a_named_sort_puts_its_group_first_then_the_newest(): void
     {
-        $verified = User::factory()->create();
-        $olderUnverified = User::factory()->unverified()->create();
-        $newerUnverified = User::factory()->unverified()->create();
+        $active = User::factory()->create();
+        $olderDeactivated = User::factory()->deactivated()->create();
+        $newerDeactivated = User::factory()->deactivated()->create();
 
-        $this->getJson('/api/v1/list-test?sort=unverified_first')
-            ->assertJsonPath('data.*.id', [$newerUnverified->id, $olderUnverified->id, $verified->id]);
+        $this->getJson('/api/v1/list-test?sort=deactivated_first')
+            ->assertJsonPath('data.*.id', [$newerDeactivated->id, $olderDeactivated->id, $active->id]);
     }
 
     public function test_the_period_covers_whole_days_in_damascus(): void
@@ -115,7 +115,7 @@ class ListRequestTest extends TestCase
     {
         return [
             'sort outside the list' => ['sort=password', 'sort', 'القيمة المختارة في الترتيب غير مسموحة.'],
-            'prefixed named sort' => ['sort=-unverified_first', 'sort', 'القيمة المختارة في الترتيب غير مسموحة.'],
+            'prefixed named sort' => ['sort=-deactivated_first', 'sort', 'القيمة المختارة في الترتيب غير مسموحة.'],
             'page size over 100' => ['per_page=101', 'per_page', 'يجب ألا يزيد عدد العناصر في الصفحة على 100.'],
             'page zero' => ['page=0', 'page', 'يجب ألا يقل رقم الصفحة عن 1.'],
             'date with time' => ['from=2026-11-25T10:00', 'from', 'يجب أن يكون تاريخ البداية بالصيغة Y-m-d.'],

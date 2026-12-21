@@ -25,7 +25,7 @@ class ApiExceptionRendererTest extends TestCase
 
     public function test_a_signed_out_request_receives_a_401_even_without_an_accept_header(): void
     {
-        Route::middleware(['api', 'auth:sanctum'])->get('/api/v1/error-test', fn () => 'secret');
+        Route::middleware(['api', 'auth:clerk,rep'])->get('/api/v1/error-test', fn () => 'secret');
 
         $this->get('/api/v1/error-test')
             ->assertUnauthorized()

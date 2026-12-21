@@ -2,14 +2,19 @@
 
 namespace App\Providers;
 
+use App\Auth\AuthenticateClerkUser;
+use App\Auth\ValidateRepToken;
+use App\Models\PersonalAccessToken;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\Sanctum;
 use Laravel\Telescope\TelescopeApplicationServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -32,10 +37,26 @@ class AppServiceProvider extends ServiceProvider
     {
         Date::use(CarbonImmutable::class);
 
+        $this->configureGuards();
+
+        // hasUser() never authenticates: a public route ignores a bad token.
         RateLimiter::for('api', fn (Request $request): Limit => Limit::perMinute(config()->integer('app.api_rate_limit'))
-            ->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
+            ->by(Auth::hasUser() ? 'user:'.Auth::id() : 'ip:'.$request->ip()));
 
         $this->limitPaginationToTheContract();
+    }
+
+    /**
+     * The `clerk` guard and the device rules of the `rep` guard.
+     */
+    private function configureGuards(): void
+    {
+        Auth::viaRequest('clerk', fn (Request $request) => app(AuthenticateClerkUser::class)($request));
+
+        Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
+        Sanctum::authenticateAccessTokensUsing(
+            fn (PersonalAccessToken $token, bool $isValid): bool => app(ValidateRepToken::class)($token, $isValid),
+        );
     }
 
     /**
