@@ -5,6 +5,9 @@ namespace App\Providers;
 use App\Auth\AuthenticateClerkUser;
 use App\Auth\ValidateRepToken;
 use App\Models\PersonalAccessToken;
+use App\Services\Otp\LightOtpSender;
+use App\Services\Otp\LogOtpSender;
+use App\Services\Otp\OtpSender;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -16,6 +19,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
 use Laravel\Telescope\TelescopeApplicationServiceProvider;
+use RuntimeException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -28,6 +32,15 @@ class AppServiceProvider extends ServiceProvider
             $this->app->register(\Laravel\Telescope\TelescopeServiceProvider::class);
             $this->app->register(TelescopeServiceProvider::class);
         }
+
+        $this->app->bind(OtpSender::class, fn (): OtpSender => match (config('services.otp.driver')) {
+            'lightotp' => $this->app->make(LightOtpSender::class),
+            // It writes sign-in codes in clear text.
+            'log' => $this->app->isProduction()
+                ? throw new RuntimeException('OTP_DRIVER=log is for development only.')
+                : new LogOtpSender,
+            default => throw new RuntimeException('Unknown OTP_DRIVER.'),
+        });
     }
 
     /**

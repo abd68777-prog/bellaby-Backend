@@ -19,11 +19,12 @@ use Laravel\Sanctum\NewAccessToken;
  * @property string $identifier
  * @property ?string $name
  * @property ?string $app_version
+ * @property ?string $push_token
  * @property CarbonImmutable $bound_at
  * @property ?CarbonImmutable $revoked_at
  * @property User $user
  */
-#[Fillable(['user_id', 'identifier', 'name', 'app_version', 'bound_at'])]
+#[Fillable(['user_id', 'identifier', 'name', 'app_version', 'push_token', 'bound_at'])]
 class Device extends Model
 {
     /** @use HasFactory<DeviceFactory> */

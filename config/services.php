@@ -21,6 +21,29 @@ return [
         'authorized_parties' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('CLERK_AUTHORIZED_PARTIES', ''))))),
     ],
 
+    /*
+    | Push notifications to the representatives' app. The access token is
+    | needed only when "enhanced security" is on in the Expo project.
+    */
+    'expo' => [
+        'push_url' => env('EXPO_PUSH_URL', 'https://exp.host/--/api/v2/push/send'),
+        'access_token' => env('EXPO_ACCESS_TOKEN'),
+    ],
+
+    /*
+    | How a representative's sign-in code is sent: "lightotp" for WhatsApp, or
+    | "log" to write it to the log, which production refuses.
+    */
+    'otp' => [
+        'driver' => env('OTP_DRIVER', 'log'),
+    ],
+
+    'lightotp' => [
+        'base_url' => env('LIGHTOTP_BASE_URL', 'https://api.lightotp.com'),
+        'key' => env('LIGHTOTP_API_KEY', ''),
+        'language' => env('LIGHTOTP_LANGUAGE', 'ar'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

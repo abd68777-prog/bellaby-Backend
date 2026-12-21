@@ -38,6 +38,9 @@
         <server name="CACHE_STORE" value="array"/>
         <server name="DB_DATABASE" value="bellaby_testing"/>
         <server name="DB_URL" value=""/>
+        <server name="OTP_DRIVER" value="log"/>
         <server name="QUEUE_CONNECTION" value="sync"/>
+        <server name="UPLOADS_DISK" value="local"/>
+        <server name="UPLOADS_PUBLIC_DISK" value="public"/>
     </php>
 </phpunit>
