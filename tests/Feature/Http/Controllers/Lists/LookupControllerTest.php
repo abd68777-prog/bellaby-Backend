@@ -4,6 +4,7 @@ namespace Tests\Feature\Http\Controllers\Lists;
 
 use App\Enums\ListKey;
 use App\Enums\SystemRole;
+use App\Models\Governorate;
 use App\Models\ListEntry;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -53,13 +54,14 @@ class LookupControllerTest extends TestCase
         }
     }
 
-    public function test_the_lists_take_one_query_together(): void
+    public function test_the_lists_take_one_query_together_and_the_places_three(): void
     {
+        Governorate::factory()->create(['name' => 'حلب']);
         $this->actingAs(User::factory()->withRole(SystemRole::It)->create(), 'clerk');
         $this->getJson(self::URL);
 
-        $this->expectsDatabaseQueryCount(1);
-        $this->getJson(self::URL)->assertOk();
+        $this->expectsDatabaseQueryCount(4);
+        $this->getJson(self::URL)->assertOk()->assertJsonPath('data.geo.countries.0.regions.0.governorates.0.name', 'حلب');
     }
 
     public function test_the_enum_labels_are_the_contracts(): void

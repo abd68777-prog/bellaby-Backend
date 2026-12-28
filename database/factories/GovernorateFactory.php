@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Governorate;
+use App\Models\Region;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -15,6 +16,6 @@ class GovernorateFactory extends Factory
      */
     public function definition(): array
     {
-        return ['name' => fake()->unique()->city()];
+        return ['region_id' => Region::factory(), 'name' => fake()->unique()->city()];
     }
 }

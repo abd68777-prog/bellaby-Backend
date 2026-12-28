@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Geo\GeoController;
+use App\Http\Controllers\Geo\GovernorateController;
+use App\Http\Controllers\Geo\RegionController;
 use App\Http\Controllers\Lists\ListEntryController;
 use App\Http\Controllers\Lists\LookupController;
 use App\Http\Controllers\NotImplementedController;
@@ -11,10 +14,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth:clerk')->group(function (): void {
     Route::get('/comparison-groups', NotImplementedController::class)->middleware('permission:kpi.manage,scores.view');
     Route::put('/comparison-groups', NotImplementedController::class)->middleware('permission:kpi.manage');
-    Route::post('/geo/governorates', NotImplementedController::class)->middleware('permission:geo.manage');
-    Route::patch('/geo/governorates/{id}', NotImplementedController::class)->middleware('permission:geo.manage');
-    Route::post('/geo/regions', NotImplementedController::class)->middleware('permission:geo.manage');
-    Route::patch('/geo/regions/{id}', NotImplementedController::class)->middleware('permission:geo.manage');
+    Route::post('/geo/governorates', [GovernorateController::class, 'store'])->middleware('permission:geo.manage');
+    Route::patch('/geo/governorates/{governorate}', [GovernorateController::class, 'update'])->whereNumber('governorate')->middleware('permission:geo.manage');
+    Route::post('/geo/regions', [RegionController::class, 'store'])->middleware('permission:geo.manage');
+    Route::patch('/geo/regions/{region}', [RegionController::class, 'update'])->whereNumber('region')->middleware('permission:geo.manage');
     Route::post('/holidays', NotImplementedController::class)->middleware('permission:holidays.manage');
     Route::delete('/holidays/{id}', NotImplementedController::class)->middleware('permission:holidays.manage');
     Route::get('/kpi-weights', NotImplementedController::class)->middleware('permission:kpi.manage,scores.view');
@@ -30,7 +33,7 @@ Route::middleware('auth:clerk')->group(function (): void {
 });
 
 Route::middleware('auth:clerk,rep')->group(function (): void {
-    Route::get('/geo', NotImplementedController::class);
+    Route::get('/geo', GeoController::class);
     Route::get('/holidays', NotImplementedController::class);
     Route::get('/lookups', LookupController::class);
     Route::get('/settings', [SettingsController::class, 'show']);

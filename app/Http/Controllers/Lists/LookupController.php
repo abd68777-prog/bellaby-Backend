@@ -6,6 +6,7 @@ use App\Enums\Department;
 use App\Enums\ListKey;
 use App\Enums\RatingScale;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\GeoTreeResource;
 use App\Http\Resources\ListEntryResource;
 use App\Models\ListEntry;
 use App\Support\MarketIntelFields;
@@ -29,11 +30,10 @@ class LookupController extends Controller
         }
 
         return new JsonResponse(['data' => [
-            // The countries and regions have no tables yet (BE-16).
-            'geo' => ['countries' => []],
+            'geo' => GeoTreeResource::current(),
             'departments' => Department::options(),
             ...$lists,
-            // Nor do the expense categories (BE-47).
+            // The expense categories have no tables yet (BE-47).
             'expense_categories' => [],
             'rating_scale' => array_map(
                 fn (RatingScale $rating): array => ['value' => (int) $rating->value, 'label' => $rating->label()],
