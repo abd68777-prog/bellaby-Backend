@@ -2,9 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\ReturnStatus;
 use App\Enums\StockCountStatus;
 use App\Enums\TransferStatus;
 use App\Enums\WithdrawStatus;
+use App\Models\DamageReport;
 use App\Models\Location;
 use App\Models\StockCount;
 use App\Models\Transfer;
@@ -36,6 +38,7 @@ class DeactivationPreviewResource extends JsonResource
             ->get();
         $withdrawals = WithdrawRequest::query()->where('rep_id', $this->id)->where('status', WithdrawStatus::Requested)->orderBy('id')->get();
         $counts = StockCount::query()->where('assigned_to', $this->id)->where('status', StockCountStatus::InProgress)->orderBy('id')->get();
+        $damage = DamageReport::query()->where('created_by', $this->id)->where('status', ReturnStatus::Pending)->orderBy('id')->get();
 
         return [
             'balance' => app(BalanceLines::class)->of(
@@ -61,6 +64,9 @@ class DeactivationPreviewResource extends JsonResource
                 ...$counts
                     ->map(fn (StockCount $count): array => ['type' => 'stock_count', 'id' => $count->id, 'status' => $count->status->value])
                     ->all(),
+                ...$damage
+                    ->map(fn (DamageReport $report): array => ['type' => 'damage_report', 'id' => $report->id, 'status' => $report->status->value])
+                    ->all(),
             ],
             'outcome' => [
                 ...$device === null ? [] : [
@@ -74,6 +80,9 @@ class DeactivationPreviewResource extends JsonResource
                     ->all(),
                 ...$counts
                     ->map(fn (StockCount $count): array => ['what' => 'جرد قيد العدّ رقم '.$count->id, 'goes_to' => 'يبقى مفتوحاً، ويعدّه اللوجستي'])
+                    ->all(),
+                ...$damage
+                    ->map(fn (DamageReport $report): array => ['what' => 'تقرير تالف: '.$report->reference(), 'goes_to' => 'يبقى بانتظار القرار'])
                     ->all(),
             ],
         ];
