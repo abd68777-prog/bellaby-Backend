@@ -89,7 +89,7 @@ class R2StorageTest extends TestCase
 
     public function test_a_private_file_has_a_signed_link_on_the_endpoint_for_15_minutes(): void
     {
-        $upload = Upload::factory()->make(['disk' => 's3', 'purpose' => UploadPurpose::Contract, 'path' => 'contract/file.pdf']);
+        $upload = Upload::factory()->make(['user_id' => 1, 'disk' => 's3', 'purpose' => UploadPurpose::Contract, 'path' => 'contract/file.pdf']);
 
         $url = $upload->url();
 
@@ -100,7 +100,7 @@ class R2StorageTest extends TestCase
 
     public function test_a_site_image_has_a_permanent_link_on_the_public_address(): void
     {
-        $upload = Upload::factory()->make(['disk' => 's3_public', 'purpose' => UploadPurpose::SiteImage, 'path' => 'site_image/a.jpg']);
+        $upload = Upload::factory()->make(['user_id' => 1, 'disk' => 's3_public', 'purpose' => UploadPurpose::SiteImage, 'path' => 'site_image/a.jpg']);
 
         $this->assertSame('https://files.example.com/site_image/a.jpg', $upload->url());
     }
