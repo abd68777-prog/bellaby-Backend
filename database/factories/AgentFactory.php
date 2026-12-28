@@ -15,6 +15,10 @@ class AgentFactory extends Factory
      */
     public function definition(): array
     {
-        return ['name' => fake()->unique()->company()];
+        return [
+            'name' => fake()->unique()->company(),
+            'contact_name' => fake()->name(),
+            'phone' => fake()->numerify('+9639########'),
+        ];
     }
 }

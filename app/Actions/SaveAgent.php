@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Actions;
+
+use App\Enums\AuditAction;
+use App\Models\Agent;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+
+final readonly class SaveAgent
+{
+    /**
+     * @param  array<string, mixed>  $data  Validated.
+     */
+    public function create(array $data): Agent
+    {
+        return DB::transaction(function () use ($data): Agent {
+            $agent = Agent::query()->create(Arr::except($data, 'governorate_ids'));
+            $agent->governorates()->sync($data['governorate_ids'] ?? []);
+            $agent->recordAudit(AuditAction::AgentCreate, after: $agent->auditSnapshot());
+
+            return $agent;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data  Validated; only what changes.
+     */
+    public function update(Agent $agent, array $data): Agent
+    {
+        return DB::transaction(function () use ($agent, $data): Agent {
+            $agent = Agent::query()->lockForUpdate()->findOrFail($agent->id);
+            $columns = Arr::except($data, 'governorate_ids');
+            $governorates = array_key_exists('governorate_ids', $data) ? $this->ordered($data['governorate_ids']) : null;
+            $moves = $governorates !== null && $governorates !== $agent->governorates->modelKeys();
+
+            if ($moves || (clone $agent)->fill($columns)->isDirty()) {
+                $agent->audited(AuditAction::AgentUpdate, function () use ($agent, $columns, $governorates): void {
+                    $agent->update($columns);
+
+                    if ($governorates !== null) {
+                        $agent->governorates()->sync($governorates);
+                    }
+                });
+            }
+
+            return $agent;
+        });
+    }
+
+    /**
+     * As the relation lists them, to tell whether they changed.
+     *
+     * @param  array<int, int|string>  $ids
+     * @return list<int>
+     */
+    private function ordered(array $ids): array
+    {
+        $ids = array_map(intval(...), array_values($ids));
+        sort($ids);
+
+        return $ids;
+    }
+}
