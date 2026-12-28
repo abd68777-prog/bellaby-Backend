@@ -120,6 +120,11 @@ return [
     ],
 
     'attributes' => [
+        'platform' => 'المنصة',
+        'job_description' => 'وصف المهام',
+        'permissions' => 'الصلاحيات',
+        'permissions.*' => 'الصلاحية',
+        'key' => 'المفتاح',
         'name' => 'الاسم',
         'type' => 'نوع الحساب',
         'role_id' => 'الدور',

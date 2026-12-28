@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\NotImplementedController;
+use App\Http\Controllers\Roles\PermissionController;
+use App\Http\Controllers\Roles\RoleController;
 use App\Http\Controllers\Users\UserActivationController;
 use App\Http\Controllers\Users\UserController;
 use App\Http\Controllers\Users\UserProfileController;
@@ -18,11 +20,11 @@ Route::middleware('auth:clerk')->group(function (): void {
     Route::post('/device-change-requests/{id}/decision', NotImplementedController::class)->middleware('permission:devices.manage');
     Route::get('/devices', NotImplementedController::class)->middleware('permission:devices.manage');
     Route::post('/devices/{id}/revoke', NotImplementedController::class)->middleware('permission:devices.manage');
-    Route::get('/permissions', NotImplementedController::class)->middleware('permission:roles.manage');
-    Route::get('/roles', NotImplementedController::class)->middleware('permission:roles.manage,users.manage');
-    Route::post('/roles', NotImplementedController::class)->middleware('permission:roles.manage');
-    Route::put('/roles/{id}', NotImplementedController::class)->middleware('permission:roles.manage');
-    Route::delete('/roles/{id}', NotImplementedController::class)->middleware('permission:roles.manage');
+    Route::get('/permissions', PermissionController::class)->middleware('permission:roles.manage');
+    Route::get('/roles', [RoleController::class, 'index'])->middleware('permission:roles.manage,users.manage');
+    Route::post('/roles', [RoleController::class, 'store'])->middleware('permission:roles.manage');
+    Route::put('/roles/{role}', [RoleController::class, 'update'])->whereNumber('role')->middleware('permission:roles.manage');
+    Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->whereNumber('role')->middleware('permission:roles.manage');
     Route::get('/security-events', NotImplementedController::class)->middleware('permission:security.manage');
     Route::post('/security-events/{id}/handle', NotImplementedController::class)->middleware('permission:security.manage');
     Route::get('/users', [UserController::class, 'index'])->middleware('permission:users.view,reps.view');
