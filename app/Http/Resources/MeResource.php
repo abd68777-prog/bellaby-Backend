@@ -2,7 +2,9 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\SampleRequestStatus;
 use App\Models\Delegation;
+use App\Models\SampleRequest;
 use App\Models\User;
 use App\Support\PendingDecisions\PendingDecisions;
 use Illuminate\Http\Request;
@@ -44,7 +46,9 @@ class MeResource extends JsonResource
             'badges' => [
                 'unread_notifications' => $this->unreadNotifications()->count(),
                 'pending_decisions' => app(PendingDecisions::class)->countFor($this->resource),
-                'sample_requests_new' => null,
+                'sample_requests_new' => $this->resource->can('transfers.create')
+                    ? SampleRequest::query()->visibleTo($this->resource)->where('status', SampleRequestStatus::New)->count()
+                    : null,
             ],
         ];
     }

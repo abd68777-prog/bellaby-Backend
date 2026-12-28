@@ -127,6 +127,9 @@ return [
 
     'expired_batch' => 'الدفعة :batch منتهية الصلاحية منذ :date، ولا يمكن صرفها.',
     'duplicate_line' => 'الدفعة مذكورة في سطر آخر. اجمع الكمية في سطر واحد.',
+    'duplicate_item_line' => 'الصنف مذكور في سطر آخر. اجمع الكمية في سطر واحد.',
+    'sample_request_closed' => 'طلب العينات لم يعد جديداً.',
+    'sample_request_rep' => 'المستلم ليس المندوب صاحب طلب العينات.',
 
     'attributes' => [
         'delegate_id' => 'المفوَّض',
@@ -235,6 +238,8 @@ return [
         'from_location_id' => 'موقع المصدر',
         'to_location_id' => 'المستلم',
         'sample_request_id' => 'طلب العينات',
+        'rep_id' => 'المندوب',
+        'requested_by' => 'الطالب',
         'lines.*.batch_id' => 'الدفعة',
         'batch_id' => 'الدفعة',
         'to_location_type' => 'نوع المستلم',

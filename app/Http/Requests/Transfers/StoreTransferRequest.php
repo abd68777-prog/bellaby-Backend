@@ -5,10 +5,12 @@ namespace App\Http\Requests\Transfers;
 use App\Enums\BatchStatus;
 use App\Enums\ErrorCode;
 use App\Enums\LocationType;
+use App\Enums\SampleRequestStatus;
 use App\Http\Requests\Concerns\ReportsBusinessErrors;
 use App\Models\Batch;
 use App\Models\Item;
 use App\Models\Location;
+use App\Models\SampleRequest;
 use App\Support\BusinessCalendar;
 use App\Support\Stock\Balances;
 use Closure;
@@ -49,20 +51,67 @@ class StoreTransferRequest extends FormRequest
 
     protected function businessCodes(): array
     {
-        return [ErrorCode::ItemTypeNotAllowedHere, ErrorCode::BatchExpired, ErrorCode::BatchSuspended, ErrorCode::InsufficientStock];
+        return [ErrorCode::ItemTypeNotAllowedHere, ErrorCode::BatchExpired, ErrorCode::BatchSuspended, ErrorCode::ItemNotRequested, ErrorCode::ExceedsRequested, ErrorCode::InsufficientStock];
     }
 
     private function check(Validator $validator): void
     {
-        // No sample request exists until BE-24, and one is never ignored.
-        if ($this->filled('sample_request_id') && ! $validator->errors()->has('sample_request_id')) {
-            $this->unknown($validator, 'sample_request_id', 'sample_request_id');
-        }
-
         $from = $this->place($validator, 'from_location_id', [LocationType::Warehouse]);
         $to = $this->place($validator, 'to_location_id', [LocationType::Agent, LocationType::Rep]);
 
         $this->checkLines($validator, $from, $to);
+        $this->checkSampleRequest($validator, $to);
+    }
+
+    /**
+     * A transfer that answers a request goes to its representative, and holds
+     * no more of an item than was asked, over all of its batches.
+     */
+    private function checkSampleRequest(Validator $validator, ?Location $to): void
+    {
+        if (! $this->filled('sample_request_id') || $validator->errors()->has('sample_request_id')) {
+            return;
+        }
+
+        $request = SampleRequest::query()->visibleTo($this->user())->with('lines')->find((int) $this->input('sample_request_id'));
+
+        if ($request === null) {
+            $this->unknown($validator, 'sample_request_id', 'sample_request_id');
+
+            return;
+        }
+
+        if ($request->status !== SampleRequestStatus::New) {
+            $validator->errors()->add('sample_request_id', __('validation.sample_request_closed'));
+
+            return;
+        }
+
+        if ($to !== null && $to->user_id !== $request->rep_id) {
+            $validator->errors()->add('to_location_id', __('validation.sample_request_rep'));
+        }
+
+        $requested = $request->lines->pluck('requested_quantity', 'item_id');
+        $lines = $this->input('lines');
+        $sums = [];
+
+        foreach (is_array($lines) ? $lines : [] as $index => $line) {
+            if (! is_array($line) || $validator->errors()->has("lines.{$index}.item_id")) {
+                continue;
+            }
+
+            $itemId = (int) $line['item_id'];
+
+            if (! $requested->has($itemId)) {
+                $this->break($validator, "lines.{$index}.item_id", ErrorCode::ItemNotRequested);
+            } elseif (! $validator->errors()->has("lines.{$index}.quantity")) {
+                $sums[$itemId] = ($sums[$itemId] ?? 0) + (int) $line['quantity'];
+
+                if ($sums[$itemId] > $requested[$itemId]) {
+                    $this->break($validator, "lines.{$index}.quantity", ErrorCode::ExceedsRequested);
+                }
+            }
+        }
     }
 
     /**

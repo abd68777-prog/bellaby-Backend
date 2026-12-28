@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\TransferStatus;
+use App\Models\SampleRequest;
 use App\Models\Transfer;
 use App\Models\TransferLine;
 use App\Models\User;
@@ -36,7 +37,6 @@ class TransferResource extends JsonResource
                 'quantity' => $line->quantity,
             ])->all(),
             'total_quantity' => (int) $this->lines->sum('quantity'),
-            // Sample requests come with BE-24.
             'sample_request_id' => $this->sample_request_id,
             'note' => $this->note,
             'created_by' => new UserRefResource($this->creator),
@@ -47,7 +47,7 @@ class TransferResource extends JsonResource
             'cancelled_at' => $this->cancelled_at,
             'cancel_reason' => $this->cancel_reason,
             'hours_in_transit' => $this->status === TransferStatus::InTransit ? (int) $this->created_at->diffInHours(now()) : null,
-            'sample_request_reference' => null,
+            'sample_request_reference' => $this->sample_request_id === null ? null : SampleRequest::referenceOf($this->sample_request_id),
             // The app's refused confirmations arrive with the sync (BE-37).
             'rejected_receipts' => [],
         ];

@@ -7,6 +7,7 @@ use App\Enums\BatchStatus;
 use App\Enums\ErrorCode;
 use App\Enums\LocationType;
 use App\Enums\NotificationType;
+use App\Enums\SampleRequestStatus;
 use App\Enums\StockHoldKind;
 use App\Enums\StockMovementKind;
 use App\Enums\StockMovementRefType;
@@ -15,6 +16,7 @@ use App\Exceptions\ApiException;
 use App\Http\Resources\UserRefResource;
 use App\Models\Batch;
 use App\Models\Location;
+use App\Models\SampleRequest;
 use App\Models\Transfer;
 use App\Models\User;
 use App\Notifications\UserNotification;
@@ -32,13 +34,15 @@ final readonly class SaveTransfer
     public function __construct(private StockLedger $ledger) {}
 
     /**
-     * @param  array{from_location_id: int|string, to_location_id: int|string, note?: ?string, lines: array<int, array{item_id: int|string, batch_id: int|string, quantity: int|string}>}  $data  Validated.
+     * @param  array{from_location_id: int|string, to_location_id: int|string, sample_request_id?: int|string|null, note?: ?string, lines: array<int, array{item_id: int|string, batch_id: int|string, quantity: int|string}>}  $data  Validated.
      *
      * @throws ApiException When a batch was suspended or its stock taken since the request was validated.
      */
     public function create(User $user, array $data): Transfer
     {
         return DB::transaction(function () use ($user, $data): Transfer {
+            // First: two dispatches of one request wait here for each other.
+            $request = isset($data['sample_request_id']) ? $this->lockRequest((int) $data['sample_request_id']) : null;
             $from = Location::query()->findOrFail($data['from_location_id']);
             // Read after any suspension committed meanwhile. Shared, as in a receipt.
             $batches = Batch::query()->whereKey(array_column($data['lines'], 'batch_id'))->orderBy('id')->sharedLock()->get()->keyBy('id');
@@ -47,6 +51,7 @@ final readonly class SaveTransfer
                 'from_location_id' => $from->id,
                 'to_location_id' => (int) $data['to_location_id'],
                 'status' => TransferStatus::InTransit,
+                'sample_request_id' => $request?->id,
                 'note' => $data['note'] ?? null,
                 'created_by' => $user->id,
                 'created_at' => now(),
@@ -83,8 +88,47 @@ final readonly class SaveTransfer
             $transfer->recordAudit(AuditAction::TransferCreate, after: $transfer->auditSnapshot());
             $this->tellRecipient($transfer, NotificationType::TransferInTransit);
 
+            if ($request !== null) {
+                $this->closeRequest($request, $user, $data['lines']);
+            }
+
             return $transfer;
         });
+    }
+
+    private function lockRequest(int $id): SampleRequest
+    {
+        $request = SampleRequest::query()->lockForUpdate()->findOrFail($id);
+
+        // The contract gives this operation no 409.
+        if ($request->status !== SampleRequestStatus::New) {
+            throw ApiException::forField(ErrorCode::ValidationFailed, 'sample_request_id', __('validation.sample_request_closed'));
+        }
+
+        return $request;
+    }
+
+    /**
+     * Dispatching less than asked, or nothing of an item, still closes it. The
+     * transfer's own audit entry records who did it.
+     *
+     * @param  array<int, array{item_id: int|string, quantity: int|string}>  $lines
+     */
+    private function closeRequest(SampleRequest $request, User $user, array $lines): void
+    {
+        $sent = collect($lines)->groupBy('item_id')->map->sum('quantity');
+
+        foreach ($request->lines as $line) {
+            $line->update(['dispatched_quantity' => (int) $sent->get($line->item_id, 0)]);
+        }
+
+        $request->update(['status' => SampleRequestStatus::Dispatched, 'decided_by' => $user->id, 'decided_at' => now()]);
+
+        $requester = $request->requester()->firstOrFail();
+
+        if (! $requester->isDeactivated()) {
+            $requester->notify((new UserNotification(NotificationType::SampleRequestDispatched, $request->reference(), $request->id))->afterCommit());
+        }
     }
 
     /**

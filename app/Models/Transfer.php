@@ -130,6 +130,7 @@ class Transfer extends Model
             'from_location_id' => $this->from_location_id,
             'to_location_id' => $this->to_location_id,
             'status' => $this->status,
+            'sample_request_id' => $this->sample_request_id,
             'note' => $this->note,
             'lines' => $this->lines->map(fn (TransferLine $line): array => $line->only(['batch_id', 'quantity']))->all(),
             'received_at' => $this->received_at,
