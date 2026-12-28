@@ -133,6 +133,20 @@ class AgentControllerTest extends StockTestCase
         $send()->assertCreated();
     }
 
+    public function test_a_deactivation_reason_is_kept_until_the_agent_is_back(): void
+    {
+        $url = self::URL."/{$this->agent->id}";
+
+        // Without `is_active = false` it says nothing about an active agent.
+        $this->patchJson($url, ['deactivation_reason' => 'x'])->assertOk()->assertJsonPath('data.deactivation_reason', null);
+        $this->patchJson($url, ['is_active' => false, 'deactivation_reason' => 'انتهى العقد'])->assertOk()->assertJsonPath('data.deactivation_reason', 'انتهى العقد');
+        $this->patchJson($url, ['address' => 'المزة'])->assertOk()->assertJsonPath('data.deactivation_reason', 'انتهى العقد');
+        $this->patchJson($url, ['is_active' => true])->assertOk()->assertJsonPath('data.deactivation_reason', null);
+
+        $this->add(['is_active' => false, 'deactivation_reason' => 'x'])->assertCreated()->assertJsonPath('data.deactivation_reason', 'x');
+        $this->add(['name' => 'ب', 'deactivation_reason' => 'x'])->assertCreated()->assertJsonPath('data.deactivation_reason', null);
+    }
+
     public function test_an_agent_added_as_inactive_has_an_inactive_location(): void
     {
         $id = $this->add(['is_active' => false])->assertCreated()->json('data.id');

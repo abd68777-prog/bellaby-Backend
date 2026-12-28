@@ -26,6 +26,7 @@ class SaveAgentRequest extends FormRequest
             'governorate_ids.*' => ['integer', 'distinct', 'exists:governorates,id'],
             'address' => ['nullable', 'string', 'max:500'],
             'is_active' => ['boolean'],
+            'deactivation_reason' => ['nullable', 'string', 'max:1000'],
             'show_on_site' => ['boolean'],
             'site_phone' => ['nullable', 'string', 'max:30'],
         ];

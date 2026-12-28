@@ -36,8 +36,7 @@ class AgentResource extends JsonResource
             'stock_total' => (int) $this->stock_total,
             'sales_value_month' => Money::of(0),
             'overdue_value' => null,
-            // `AgentInput` has no field that sets one.
-            'deactivation_reason' => null,
+            'deactivation_reason' => $this->deactivation_reason,
         ];
     }
 }

@@ -10338,6 +10338,7 @@ components:
         is_active: {type: boolean}
         show_on_site: {type: boolean}
         site_phone: {type: string}
+        deactivation_reason: {type: string, maxLength: 1000, description: اختياري مع `is_active = false`؛ يُحفظ ويُسجَّل في التدقيق، ويُتجاهل في غير ذلك}
     Customer:
       type: object
       properties:

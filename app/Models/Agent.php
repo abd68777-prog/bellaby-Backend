@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\DB;
  * @property string $phone
  * @property ?string $address
  * @property bool $is_active
+ * @property ?string $deactivation_reason
  * @property bool $show_on_site
  * @property ?string $site_phone
  * @property ?int $stock_total Selected by `withStockTotal()`.
@@ -33,7 +34,7 @@ use Illuminate\Support\Facades\DB;
  * @property ?User $user
  * @property ?Location $location
  */
-#[Fillable(['name', 'contact_name', 'phone', 'address', 'is_active', 'show_on_site', 'site_phone'])]
+#[Fillable(['name', 'contact_name', 'phone', 'address', 'is_active', 'show_on_site', 'site_phone', 'deactivation_reason'])]
 class Agent extends Model
 {
     use Auditable;
@@ -126,7 +127,7 @@ class Agent extends Model
     public function auditSnapshot(): array
     {
         return [
-            ...$this->only(['name', 'contact_name', 'phone', 'address', 'is_active', 'show_on_site', 'site_phone']),
+            ...$this->only(['name', 'contact_name', 'phone', 'address', 'is_active', 'show_on_site', 'site_phone', 'deactivation_reason']),
             'governorate_ids' => $this->governorates()->pluck('governorates.id')->all(),
         ];
     }
