@@ -14,6 +14,7 @@ final readonly class BusinessCalendar
 {
     public function __construct(
         #[Config('app.business_timezone')] private string $timezone,
+        private Holidays $holidays,
     ) {}
 
     /**
@@ -109,11 +110,11 @@ final readonly class BusinessCalendar
     }
 
     /**
-     * Friday is always off. The official holidays join it here (BE-17).
+     * Fridays and the official holidays are off.
      */
     private function isWorkDay(CarbonImmutable $localDay): bool
     {
-        return ! $localDay->isFriday();
+        return ! $localDay->isFriday() && ! $this->holidays->has($localDay->format('Y-m-d'));
     }
 
     private function local(DateTimeInterface $instant): CarbonImmutable

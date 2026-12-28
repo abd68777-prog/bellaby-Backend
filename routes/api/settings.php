@@ -3,6 +3,7 @@
 use App\Http\Controllers\Geo\GeoController;
 use App\Http\Controllers\Geo\GovernorateController;
 use App\Http\Controllers\Geo\RegionController;
+use App\Http\Controllers\Holidays\HolidayController;
 use App\Http\Controllers\Lists\ListEntryController;
 use App\Http\Controllers\Lists\LookupController;
 use App\Http\Controllers\NotImplementedController;
@@ -18,8 +19,8 @@ Route::middleware('auth:clerk')->group(function (): void {
     Route::patch('/geo/governorates/{governorate}', [GovernorateController::class, 'update'])->whereNumber('governorate')->middleware('permission:geo.manage');
     Route::post('/geo/regions', [RegionController::class, 'store'])->middleware('permission:geo.manage');
     Route::patch('/geo/regions/{region}', [RegionController::class, 'update'])->whereNumber('region')->middleware('permission:geo.manage');
-    Route::post('/holidays', NotImplementedController::class)->middleware('permission:holidays.manage');
-    Route::delete('/holidays/{id}', NotImplementedController::class)->middleware('permission:holidays.manage');
+    Route::post('/holidays', [HolidayController::class, 'store'])->middleware('permission:holidays.manage');
+    Route::delete('/holidays/{holiday}', [HolidayController::class, 'destroy'])->whereNumber('holiday')->middleware('permission:holidays.manage');
     Route::get('/kpi-weights', NotImplementedController::class)->middleware('permission:kpi.manage,scores.view');
     Route::put('/kpi-weights', NotImplementedController::class)->middleware('permission:kpi.manage');
     Route::get('/lists/{key}', [ListEntryController::class, 'index']);
@@ -34,7 +35,7 @@ Route::middleware('auth:clerk')->group(function (): void {
 
 Route::middleware('auth:clerk,rep')->group(function (): void {
     Route::get('/geo', GeoController::class);
-    Route::get('/holidays', NotImplementedController::class);
+    Route::get('/holidays', [HolidayController::class, 'index']);
     Route::get('/lookups', LookupController::class);
     Route::get('/settings', [SettingsController::class, 'show']);
 });

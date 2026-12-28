@@ -3,6 +3,7 @@
 namespace Tests\Unit\Support;
 
 use App\Support\BusinessCalendar;
+use App\Support\Holidays;
 use Carbon\CarbonImmutable;
 use PHPUnit\Framework\TestCase;
 
@@ -14,7 +15,9 @@ class BusinessCalendarTest extends TestCase
     {
         parent::setUp();
 
-        $this->calendar = new BusinessCalendar('Asia/Damascus');
+        $holidays = $this->createStub(Holidays::class);
+        $holidays->method('has')->willReturnCallback(fn (string $date): bool => $date === '2027-01-03');
+        $this->calendar = new BusinessCalendar('Asia/Damascus', $holidays);
     }
 
     protected function tearDown(): void
@@ -39,6 +42,15 @@ class BusinessCalendarTest extends TestCase
     {
         $this->assertSame('2026-11-24T21:00:00Z', $this->calendar->startOfDay('2026-11-25')->toIso8601ZuluString());
         $this->assertSame('2026-11-25T21:00:00Z', $this->calendar->endOfDay('2026-11-25')->toIso8601ZuluString());
+    }
+
+    public function test_work_hours_do_not_pass_on_an_official_holiday(): void
+    {
+        // 2027-01-03 is a Sunday.
+        $this->assertSame(
+            '2027-01-04T07:00:00Z',
+            $this->calendar->addWorkHours(CarbonImmutable::parse('2027-01-02T07:00:00Z'), 24)->toIso8601ZuluString(),
+        );
     }
 
     public function test_work_hours_pass_on_every_day_but_friday(): void
