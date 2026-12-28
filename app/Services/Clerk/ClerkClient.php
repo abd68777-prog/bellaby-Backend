@@ -55,18 +55,12 @@ final readonly class ClerkClient
     }
 
     /**
-     * An account that signs in with a password, its email counted as verified.
+     * An account with its email counted as verified. It has no password: it
+     * signs in with Google or with a code sent to the email.
      */
-    public function createAccount(string $email, string $password): void
+    public function createAccount(string $email): void
     {
-        $this->send('/users', fn (PendingRequest $http): Response => $http->post('/users', ['email_address' => [$email], 'password' => $password]));
-    }
-
-    public function setPassword(string $clerkUserId, string $password): void
-    {
-        $path = '/users/'.rawurlencode($clerkUserId);
-
-        $this->send($path, fn (PendingRequest $http): Response => $http->patch($path, ['password' => $password]));
+        $this->post('/users', ['email_address' => [$email]]);
     }
 
     /**
@@ -132,7 +126,7 @@ final readonly class ClerkClient
     }
 
     /**
-     * @param  array<string, string>  $body
+     * @param  array<string, string|list<string>>  $body
      * @return array<array-key, mixed>
      */
     private function post(string $path, array $body = []): array
