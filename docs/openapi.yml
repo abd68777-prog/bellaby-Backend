@@ -10904,55 +10904,36 @@ components:
     MarketIntelFields:
       type: object
       properties:
-        COMPETITOR_PRICE:
-          type: object
-          x-label: سعر منافس
-          required: [competitor_brand, product_name, price_syp]
-          properties:
-            competitor_brand: {type: string, maxLength: 100, x-label: الشركة المنافسة}
-            product_name: {type: string, maxLength: 150, x-label: المنتج}
-            price_syp: {type: integer, minimum: 0, description: بالليرة السورية، عدد صحيح, x-label: السعر (ل.س)}
-            place: {type: string, maxLength: 150, x-label: المكان}
-        NEW_PRODUCT:
-          type: object
-          x-label: منتج جديد
-          required: [brand, product_name]
-          properties:
-            brand: {type: string, maxLength: 100, x-label: الشركة}
-            product_name: {type: string, maxLength: 150, x-label: المنتج}
-            details: {type: string, maxLength: 1000, x-label: تفاصيل}
-        COMPETITOR_OFFER:
-          type: object
-          x-label: عرض منافس
-          required: [competitor_brand, offer]
-          properties:
-            competitor_brand: {type: string, maxLength: 100, x-label: الشركة المنافسة}
-            offer: {type: string, maxLength: 500, x-label: العرض}
-            valid_until: {type: string, format: date, nullable: true, description: تاريخ (لا نص), x-label: ساري حتى}
-        REQUESTED_PRODUCT:
-          type: object
-          x-label: منتج مطلوب
-          required: [product_name]
-          properties:
-            product_name: {type: string, maxLength: 150, x-label: المنتج}
-            requested_by: {type: string, maxLength: 150, x-label: من يطلبه}
-            frequency:
-              type: string
-              enum: [RARE, SOMETIMES, OFTEN]
-              x-enum-labels: {RARE: نادرًا, SOMETIMES: أحيانًا, OFTEN: كثيرًا}
-              x-label: التكرار
-        STAGNANT_PRODUCT:
-          type: object
-          x-label: منتج راكد
-          required: [product_name]
-          properties:
-            item_id: {type: integer, nullable: true, description: من منتجات الشركة (items بنوع PRODUCT) إن كان منها، وإلا null ويُكتب الاسم, x-label: المنتج
-                من أصنافنا}
-            product_name: {type: string, maxLength: 150, x-label: المنتج}
-            place: {type: string, maxLength: 150, x-label: المكان}
-            details: {type: string, maxLength: 1000, x-label: تفاصيل}
-      description: حقول كل نوع (مثبّتة في v4). التسمية العربية في `x-label`، والإلزامي في `required`. يصل في `GET /market-intel/fields` وفي `lookups.market_intel_fields`
-        في pull.
+        COMPETITOR_PRICE: {$ref: '#/components/schemas/MarketIntelForm'}
+        NEW_PRODUCT: {$ref: '#/components/schemas/MarketIntelForm'}
+        COMPETITOR_OFFER: {$ref: '#/components/schemas/MarketIntelForm'}
+        REQUESTED_PRODUCT: {$ref: '#/components/schemas/MarketIntelForm'}
+        STAGNANT_PRODUCT: {$ref: '#/components/schemas/MarketIntelForm'}
+      description: وصف حقول كل نوع (مثبّتة في v4) لبناء النموذج. يصل في `GET /market-intel/fields` وفي `lookups.market_intel_fields` في pull.
+    MarketIntelForm:
+      type: object
+      properties:
+        label: {type: string, example: سعر منافس, description: اسم النوع}
+        fields:
+          type: array
+          items: {$ref: '#/components/schemas/MarketIntelField'}
+    MarketIntelField:
+      type: object
+      properties:
+        key: {type: string, example: price_syp, description: اسم الحقل داخل fields}
+        label: {type: string, example: السعر (ل.س)}
+        type:
+          type: string
+          enum: [text, integer, date, select, item]
+          description: 'item: معرّف صنف من منتجات الشركة (items بنوع PRODUCT)'
+        required: {type: boolean}
+        max_length: {type: integer, nullable: true, description: للنص وحده}
+        min: {type: integer, nullable: true, description: للعدد وحده}
+        options:
+          type: array
+          nullable: true
+          items: {$ref: '#/components/schemas/EnumOption'}
+          description: لـ select وحده
     Leave:
       type: object
       properties:

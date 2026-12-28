@@ -148,6 +148,8 @@ return [
         'apk_url' => 'رابط التنزيل',
         'breastfeeding_notice' => 'عبارة الرضاعة الطبيعية',
         'company_name' => 'اسم الشركة',
+        'order' => 'الترتيب',
+        'is_active' => 'الحالة',
         'decision' => 'القرار',
         'action' => 'الإجراء',
         'value' => 'القيمة',
