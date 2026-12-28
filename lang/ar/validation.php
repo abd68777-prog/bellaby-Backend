@@ -114,7 +114,28 @@ return [
     'url' => 'يجب أن يكون :attribute رابطًا صحيحًا.',
     'uuid' => 'يجب أن يكون :attribute معرّف UUID صحيحًا.',
 
+    'custom' => [
+        'manager_id' => ['loop' => 'لا يمكن أن يكون المدير المباشر هو الموظف نفسه أو أحد من يتبعون له.'],
+        'reason' => ['own_account' => 'لا يمكنك تعطيل حسابك.'],
+    ],
+
     'attributes' => [
+        'name' => 'الاسم',
+        'type' => 'نوع الحساب',
+        'role_id' => 'الدور',
+        'email' => 'البريد الإلكتروني',
+        'department' => 'القسم',
+        'is_department_head' => 'رئيس القسم',
+        'manager_id' => 'المدير المباشر',
+        'agent_id' => 'الوكيل',
+        'governorate_ids' => 'المحافظات',
+        'governorate_ids.*' => 'المحافظة',
+        'photo_upload_id' => 'الصورة',
+        'file_upload_id' => 'ملف العقد',
+        'starts_on' => 'تاريخ البداية',
+        'ends_on' => 'تاريخ النهاية',
+        'salary' => 'الراتب',
+        'reason' => 'السبب',
         'phone' => 'رقم الهاتف',
         'file' => 'الملف',
         'code' => 'رمز التحقق',

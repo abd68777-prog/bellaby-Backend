@@ -7,6 +7,7 @@ use App\Enums\Department;
 use App\Enums\SecurityEventKind;
 use App\Enums\SystemRole;
 use App\Enums\UserType;
+use App\Models\Agent;
 use App\Models\Block;
 use App\Models\Device;
 use App\Models\DeviceChangeRequest;
@@ -74,6 +75,17 @@ class MeControllerTest extends TestCase
 
         $this->assertContains('daily_reports.rate', $permissions);
         $this->assertNotContains('users.manage', $permissions);
+    }
+
+    public function test_an_agent_receives_their_agency_with_its_governorates(): void
+    {
+        $governorate = Governorate::factory()->create();
+        $agency = Agent::factory()->hasAttached($governorate)->create();
+        $agent = User::factory()->withRole(SystemRole::Agent)->create(['agent_id' => $agency->id]);
+
+        $this->actingAs($agent, 'clerk')->getJson('/api/v1/me')->assertOk()
+            ->assertJsonPath('data.agent.id', $agency->id)
+            ->assertJsonPath('data.agent.governorates.0.id', $governorate->id);
     }
 
     public function test_the_badge_counts_what_the_user_may_decide(): void

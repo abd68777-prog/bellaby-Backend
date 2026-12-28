@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\NotImplementedController;
+use App\Http\Controllers\Users\UserActivationController;
+use App\Http\Controllers\Users\UserController;
+use App\Http\Controllers\Users\UserProfileController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:clerk')->group(function (): void {
@@ -22,14 +25,14 @@ Route::middleware('auth:clerk')->group(function (): void {
     Route::delete('/roles/{id}', NotImplementedController::class)->middleware('permission:roles.manage');
     Route::get('/security-events', NotImplementedController::class)->middleware('permission:security.manage');
     Route::post('/security-events/{id}/handle', NotImplementedController::class)->middleware('permission:security.manage');
-    Route::get('/users', NotImplementedController::class)->middleware('permission:users.view,reps.view');
-    Route::post('/users', NotImplementedController::class)->middleware('permission:users.manage');
-    Route::get('/users/options', NotImplementedController::class);
-    Route::get('/users/{id}', NotImplementedController::class)->middleware('permission:users.view,reps.view,attendance.view');
-    Route::patch('/users/{id}', NotImplementedController::class)->middleware('permission:users.manage');
-    Route::post('/users/{id}/activate', NotImplementedController::class)->middleware('permission:users.manage');
-    Route::put('/users/{id}/contract', NotImplementedController::class)->middleware('permission:contracts.manage');
-    Route::post('/users/{id}/deactivate', NotImplementedController::class)->middleware('permission:users.manage');
-    Route::get('/users/{id}/deactivation-preview', NotImplementedController::class)->middleware('permission:users.manage');
-    Route::get('/users/{id}/profile', NotImplementedController::class)->middleware('permission:users.view,contracts.manage');
+    Route::get('/users', [UserController::class, 'index'])->middleware('permission:users.view,reps.view');
+    Route::post('/users', [UserController::class, 'store'])->middleware('permission:users.manage');
+    Route::get('/users/options', [UserController::class, 'options']);
+    Route::get('/users/{user}', [UserController::class, 'show'])->whereNumber('user')->middleware('permission:users.view,reps.view,attendance.view');
+    Route::patch('/users/{user}', [UserController::class, 'update'])->whereNumber('user')->middleware('permission:users.manage');
+    Route::post('/users/{user}/activate', [UserActivationController::class, 'activate'])->whereNumber('user')->middleware('permission:users.manage');
+    Route::put('/users/{user}/contract', [UserProfileController::class, 'updateContract'])->whereNumber('user')->middleware('permission:contracts.manage');
+    Route::post('/users/{user}/deactivate', [UserActivationController::class, 'deactivate'])->whereNumber('user')->middleware('permission:users.manage');
+    Route::get('/users/{user}/deactivation-preview', [UserActivationController::class, 'preview'])->whereNumber('user')->middleware('permission:users.manage');
+    Route::get('/users/{user}/profile', [UserProfileController::class, 'show'])->whereNumber('user')->middleware('permission:users.view,contracts.manage');
 });

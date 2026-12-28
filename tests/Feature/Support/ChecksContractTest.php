@@ -19,7 +19,7 @@ class ChecksContractTest extends TestCase
      */
     private function answer(array $body, int $status = 200): void
     {
-        Route::middleware('api')->get('/api/v1/users/{id}/deactivation-preview', fn () => response()->json($body, $status));
+        Route::middleware('api')->get('/api/v1/users/{user}/deactivation-preview', fn () => response()->json($body, $status));
     }
 
     private function failureOfTheRequest(): ?string

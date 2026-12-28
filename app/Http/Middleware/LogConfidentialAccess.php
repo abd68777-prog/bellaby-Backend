@@ -30,12 +30,7 @@ class LogConfidentialAccess
         $file = Arr::first($request->route()->parameters(), fn (mixed $parameter): bool => $parameter instanceof Confidential)
             ?? throw new LogicException('The controller must receive its Confidential model from the URL.');
 
-        AccessLog::query()->create([
-            'user_id' => $request->user()->id,
-            'entity_type' => $file->confidentialEntity(),
-            'entity_id' => $file->getKey(),
-            'entity_title' => $file->confidentialTitle(),
-        ]);
+        AccessLog::recordView($request->user(), $file);
 
         return $response;
     }

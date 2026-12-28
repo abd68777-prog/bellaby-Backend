@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ConfidentialEntity;
 use App\Models\Concerns\AppendOnlyBuilder;
+use App\Models\Concerns\Confidential;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseEloquentBuilder;
@@ -27,6 +28,16 @@ class AccessLog extends Model
     public const string CREATED_AT = 'viewed_at';
 
     public const null UPDATED_AT = null;
+
+    public static function recordView(User $viewer, Confidential $file): void
+    {
+        self::query()->create([
+            'user_id' => $viewer->id,
+            'entity_type' => $file->confidentialEntity(),
+            'entity_id' => $file->getKey(),
+            'entity_title' => $file->confidentialTitle(),
+        ]);
+    }
 
     /**
      * @return BelongsTo<User, $this>

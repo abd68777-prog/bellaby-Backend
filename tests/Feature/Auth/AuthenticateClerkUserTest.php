@@ -191,4 +191,20 @@ class AuthenticateClerkUserTest extends TestCase
 
         $this->send($this->clerk->token('user_1'))->assertServiceUnavailable()->assertJsonPath('code', 'server_error');
     }
+
+    public function test_the_first_request_of_a_session_is_the_users_last_sign_in(): void
+    {
+        $this->freezeSecond();
+        $user = User::factory()->create(['email' => 'amal@example.com']);
+        $this->clerk->addUser('user_1', 'amal@example.com');
+        $signedInAt = now();
+
+        $this->send($this->clerk->token('user_1', ['sid' => 'sess_1']))->assertOk();
+        $this->travel(10)->seconds();
+        $this->send($this->clerk->token('user_1', ['sid' => 'sess_1']))->assertOk();
+        $this->assertTrue($user->refresh()->last_login_at?->equalTo($signedInAt));
+
+        $this->send($this->clerk->token('user_1', ['sid' => 'sess_2']))->assertOk();
+        $this->assertTrue($user->refresh()->last_login_at?->equalTo(now()));
+    }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AuditAction;
 use App\Models\Concerns\Auditable;
 use Carbon\CarbonImmutable;
 use Database\Factories\DeviceFactory;
@@ -40,6 +41,17 @@ class Device extends Model
     }
 
     /**
+     * Unbinds the phone and ends its session.
+     */
+    public function revoke(string $reason): void
+    {
+        $this->audited(AuditAction::DeviceRevoke, function () use ($reason): void {
+            $this->forceFill(['revoked_at' => now(), 'revoke_reason' => $reason, 'push_token' => null])->save();
+            PersonalAccessToken::query()->where('device_id', $this->id)->delete();
+        });
+    }
+
+    /**
      * Signs the representative in on this device, in place of its last session.
      */
     public function issueToken(): NewAccessToken
@@ -49,6 +61,7 @@ class Device extends Model
 
             $token = $this->user->createToken('rep-app');
             $token->accessToken->forceFill(['device_id' => $this->id])->save();
+            $this->user->forceFill(['last_login_at' => now()])->save();
 
             return $token;
         });

@@ -24,6 +24,11 @@ final readonly class AuthenticateClerkUser
 {
     private const int EMAIL_LIFETIME_SECONDS = 600;
 
+    /**
+     * How long a session is remembered as one that signed in already.
+     */
+    private const int SESSION_LIFETIME_DAYS = 30;
+
     public function __construct(
         private ClerkTokenVerifier $tokens,
         private ClerkClient $clerk,
@@ -35,11 +40,13 @@ final readonly class AuthenticateClerkUser
      */
     public function __invoke(Request $request): ?User
     {
-        $clerkUserId = $this->tokens->userIdFrom((string) $request->bearerToken());
+        $session = $this->tokens->sessionFrom((string) $request->bearerToken());
 
-        if ($clerkUserId === null) {
+        if ($session === null) {
             return null;
         }
+
+        $clerkUserId = $session->userId;
 
         $user = User::query()->firstWhere('clerk_user_id', $clerkUserId);
         $email = $user !== null ? $user->email : $this->emailOf($clerkUserId);
@@ -62,7 +69,19 @@ final readonly class AuthenticateClerkUser
             throw new ApiException(ErrorCode::AccountDisabled);
         }
 
+        $this->rememberSignIn($user, $session->sessionId);
+
         return $user;
+    }
+
+    /**
+     * Clerk signs users in without us: the first request of a session tells.
+     */
+    private function rememberSignIn(User $user, ?string $sessionId): void
+    {
+        if ($sessionId !== null && Cache::add('clerk:session:'.$sessionId, true, now()->addDays(self::SESSION_LIFETIME_DAYS))) {
+            $user->forceFill(['last_login_at' => now()])->save();
+        }
     }
 
     private function matchByEmail(string $clerkUserId, ?string $email): ?User

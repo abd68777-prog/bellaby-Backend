@@ -2,17 +2,26 @@
 
 namespace App\Http\Resources;
 
+use App\Models\EmploymentContract;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * The contract's `Profile`, as its owner sees it.
+ * The contract's `Profile`.
  *
  * @mixin User
  */
 class ProfileResource extends JsonResource
 {
+    /**
+     * @param  ?EmploymentContract  $contract  Only for a viewer who may see it. Its owner never does here.
+     */
+    public function __construct(User $user, private readonly ?EmploymentContract $contract = null)
+    {
+        parent::__construct($user);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -23,8 +32,7 @@ class ProfileResource extends JsonResource
         return [
             'user' => new UserResource($this->resource),
             'job_description' => $this->roles->first()?->job_description,
-            // Never shown to its owner, whatever they may see of others.
-            'contract' => null,
+            'contract' => $this->contract === null ? null : new EmploymentContractResource($this->contract),
             // Scores, deductions and tasks have no tables yet.
             'scores' => [],
             'deductions' => [],

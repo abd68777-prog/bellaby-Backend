@@ -36,9 +36,9 @@ final readonly class ClerkTokenVerifier
     ) {}
 
     /**
-     * The Clerk user a session token belongs to, or null when it is not valid.
+     * The session behind a token, or null when the token is not valid.
      */
-    public function userIdFrom(string $token): ?string
+    public function sessionFrom(string $token): ?ClerkSession
     {
         $header = $this->headerOf($token);
 
@@ -62,7 +62,7 @@ final readonly class ClerkTokenVerifier
         }
 
         // A pending session still has steps to finish in Clerk.
-        return ($claims->sts ?? null) === 'pending' ? null : $claims->sub;
+        return ($claims->sts ?? null) === 'pending' ? null : new ClerkSession($claims->sub, $claims->sid ?? null);
     }
 
     /**

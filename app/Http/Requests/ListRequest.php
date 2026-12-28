@@ -54,6 +54,16 @@ abstract class ListRequest extends FormRequest
         return [];
     }
 
+    /**
+     * Names of the yes-or-no filters. Clients write them as `true` and `false`.
+     *
+     * @return list<string>
+     */
+    protected function booleanFilters(): array
+    {
+        return [];
+    }
+
     protected function prepareForValidation(): void
     {
         $values = [];
@@ -64,6 +74,14 @@ abstract class ListRequest extends FormRequest
 
             if (in_array($name, $this->listFilters(), true)) {
                 $values[$name][] = urldecode($value);
+            }
+        }
+
+        foreach ($this->booleanFilters() as $name) {
+            $value = $this->query($name);
+
+            if ($value === 'true' || $value === 'false') {
+                $values[$name] = $value === 'true' ? '1' : '0';
             }
         }
 

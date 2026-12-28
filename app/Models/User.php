@@ -2,20 +2,24 @@
 
 namespace App\Models;
 
+use App\Auth\DataScope;
 use App\Enums\Department;
 use App\Enums\ErrorCode;
 use App\Enums\UserType;
 use App\Exceptions\ApiException;
+use App\Models\Concerns\Auditable;
 use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
@@ -33,17 +37,24 @@ use Spatie\Permission\Traits\HasRoles;
  * @property ?Department $department
  * @property bool $is_department_head
  * @property ?int $manager_id
+ * @property ?string $photo_upload_id
+ * @property ?CarbonImmutable $last_login_at
  * @property ?CarbonImmutable $deactivated_at
+ * @property ?string $deactivation_reason
  * @property CarbonImmutable $created_at
  * @property ?User $manager
  * @property ?Agent $agent
+ * @property ?Upload $photo
+ * @property ?Device $currentDevice
  * @property Collection<int, Governorate> $governorates
  * @property Collection<int, Role> $roles
  */
-#[Fillable(['name', 'type', 'email', 'phone', 'agent_id', 'department', 'is_department_head', 'manager_id'])]
+#[Fillable(['name', 'type', 'email', 'phone', 'agent_id', 'department', 'is_department_head', 'manager_id', 'photo_upload_id'])]
 #[Hidden(['clerk_user_id'])]
 class User extends Authenticatable
 {
+    use Auditable;
+
     /** @use HasApiTokens<PersonalAccessToken> */
     use HasApiTokens;
 
@@ -64,6 +75,44 @@ class User extends Authenticatable
                 $user->clerk_user_id = null;
             }
         });
+    }
+
+    /**
+     * Whom the viewer may look up: holders of `users.view` everyone, others the
+     * representatives of their scope.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeVisibleTo(Builder $query, self $viewer): void
+    {
+        if ($viewer->checkPermissionTo('users.view')) {
+            return;
+        }
+
+        $query->where('users.type', UserType::Rep);
+        DataScope::of($viewer)->limitByRep($query, 'users.id');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function auditSnapshot(): array
+    {
+        return [
+            'name' => $this->name,
+            'type' => $this->type,
+            'email' => $this->email,
+            'phone' => $this->phone,
+            'role' => $this->roles()->value('name'),
+            'department' => $this->department,
+            'is_department_head' => $this->is_department_head,
+            'manager_id' => $this->manager_id,
+            'agent_id' => $this->agent_id,
+            'governorate_ids' => $this->governorates()->orderBy('governorates.id')->pluck('governorates.id')->all(),
+            'photo_upload_id' => $this->photo_upload_id,
+            'deactivated_at' => $this->deactivated_at,
+            'deactivation_reason' => $this->deactivation_reason,
+        ];
     }
 
     public function isDeactivated(): bool
@@ -122,6 +171,32 @@ class User extends Authenticatable
     }
 
     /**
+     * The same phone as a relation, for lists to load at once.
+     *
+     * @return HasOne<Device, $this>
+     */
+    public function currentDevice(): HasOne
+    {
+        return $this->hasOne(Device::class)->ofMany(['id' => 'max'], fn (Builder $devices) => $devices->whereNull('revoked_at'));
+    }
+
+    /**
+     * @return HasOne<EmploymentContract, $this>
+     */
+    public function contract(): HasOne
+    {
+        return $this->hasOne(EmploymentContract::class);
+    }
+
+    /**
+     * @return BelongsTo<Upload, $this>
+     */
+    public function photo(): BelongsTo
+    {
+        return $this->belongsTo(Upload::class, 'photo_upload_id');
+    }
+
+    /**
      * @return BelongsTo<self, $this>
      */
     public function manager(): BelongsTo
@@ -156,6 +231,7 @@ class User extends Authenticatable
             'type' => UserType::class,
             'department' => Department::class,
             'is_department_head' => 'boolean',
+            'last_login_at' => 'immutable_datetime',
             'deactivated_at' => 'immutable_datetime',
         ];
     }

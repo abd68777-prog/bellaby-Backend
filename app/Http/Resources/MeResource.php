@@ -22,9 +22,9 @@ class MeResource extends JsonResource
         return [
             ...UserResource::identity($this->resource),
             'permissions' => $this->getAllPermissions()->pluck('name')->sort()->values()->all(),
-            // Delegations and photos have no tables yet.
+            // Delegations have no table yet.
             'active_delegation' => null,
-            'photo_url' => null,
+            'photo_url' => $this->photo?->url(),
             'granted_delegation' => null,
             'badges' => [
                 'unread_notifications' => $this->unreadNotifications()->count(),
