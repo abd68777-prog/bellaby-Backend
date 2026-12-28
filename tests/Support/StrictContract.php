@@ -15,9 +15,10 @@ use Symfony\Component\Yaml\Yaml;
 final class StrictContract
 {
     /**
-     * Any route may answer with these, so the contract names them only here and there.
+     * Any route may answer with these, so the contract names them only here and
+     * there. It has no code for a 503: ApiExceptionRenderer calls it `server_error`.
      */
-    private const array STATUSES_OF_EVERY_ROUTE = [429, 503];
+    private const array CODES_OF_EVERY_ROUTE = [429 => 'too_many_requests', 503 => 'server_error'];
 
     private const array METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 
@@ -84,9 +85,12 @@ final class StrictContract
         $response = self::operations()[$operationName]['responses'][$status] ?? null;
 
         if ($response === null) {
-            return in_array($status, self::STATUSES_OF_EVERY_ROUTE, true)
-                ? ['description' => '', 'content' => ['application/json' => ['schema' => self::strict(['$ref' => '#/components/schemas/Error'])]]]
-                : null;
+            $code = self::CODES_OF_EVERY_ROUTE[$status] ?? null;
+
+            return $code === null ? null : ['description' => '', 'content' => ['application/json' => ['schema' => self::strict([
+                'type' => 'object',
+                'properties' => ['message' => ['type' => 'string'], 'code' => ['type' => 'string', 'enum' => [$code]]],
+            ])]]];
         }
 
         $response = self::resolve($response);

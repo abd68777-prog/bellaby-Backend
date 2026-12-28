@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Department;
 use App\Enums\ErrorCode;
 use App\Enums\UserType;
 use App\Exceptions\ApiException;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -28,10 +30,16 @@ use Spatie\Permission\Traits\HasRoles;
  * @property ?string $phone
  * @property ?string $clerk_user_id
  * @property ?int $agent_id
+ * @property ?Department $department
+ * @property bool $is_department_head
+ * @property ?int $manager_id
  * @property ?CarbonImmutable $deactivated_at
+ * @property ?User $manager
+ * @property ?Agent $agent
  * @property Collection<int, Governorate> $governorates
+ * @property Collection<int, Role> $roles
  */
-#[Fillable(['name', 'type', 'email', 'phone', 'agent_id'])]
+#[Fillable(['name', 'type', 'email', 'phone', 'agent_id', 'department', 'is_department_head', 'manager_id'])]
 #[Hidden(['clerk_user_id'])]
 class User extends Authenticatable
 {
@@ -43,6 +51,9 @@ class User extends Authenticatable
 
     use HasRoles;
     use Notifiable;
+
+    /** @var array<string, mixed> */
+    protected $attributes = ['is_department_head' => false];
 
     protected static function booted(): void
     {
@@ -102,6 +113,30 @@ class User extends Authenticatable
     }
 
     /**
+     * The one phone the representative may work on.
+     */
+    public function boundDevice(): ?Device
+    {
+        return $this->devices()->whereNull('revoked_at')->latest('id')->first();
+    }
+
+    /**
+     * @return BelongsTo<self, $this>
+     */
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(self::class);
+    }
+
+    /**
+     * @return BelongsTo<Agent, $this>
+     */
+    public function agent(): BelongsTo
+    {
+        return $this->belongsTo(Agent::class);
+    }
+
+    /**
      * @return Attribute<?string, ?string>
      */
     protected function email(): Attribute
@@ -118,6 +153,8 @@ class User extends Authenticatable
     {
         return [
             'type' => UserType::class,
+            'department' => Department::class,
+            'is_department_head' => 'boolean',
             'deactivated_at' => 'immutable_datetime',
         ];
     }

@@ -124,6 +124,7 @@ class StrictContractTest extends TestCase
     public function test_a_status_must_be_in_the_contract_unless_every_route_may_give_it(): void
     {
         $this->assertTrue($this->fits('GET /blocks', 429, ['message' => 'x', 'code' => 'too_many_requests']));
+        $this->assertTrue($this->fits('GET /blocks', 503, ['message' => 'x', 'code' => 'server_error']));
         $this->assertFalse($this->fits('GET /blocks', 429, ['message' => 'x']));
         $this->assertFalse($this->fits('GET /blocks', 418, ['message' => 'x', 'code' => 'not_found']));
     }

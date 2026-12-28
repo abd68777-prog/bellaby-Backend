@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Carbon\CarbonImmutable;
 use Database\Factories\DeviceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -27,6 +28,8 @@ use Laravel\Sanctum\NewAccessToken;
 #[Fillable(['user_id', 'identifier', 'name', 'app_version', 'push_token', 'bound_at'])]
 class Device extends Model
 {
+    use Auditable;
+
     /** @use HasFactory<DeviceFactory> */
     use HasFactory;
 
@@ -36,16 +39,32 @@ class Device extends Model
     }
 
     /**
-     * Signs the representative in on this device.
+     * Signs the representative in on this device, in place of its last session.
      */
     public function issueToken(): NewAccessToken
     {
         return DB::transaction(function (): NewAccessToken {
+            PersonalAccessToken::query()->where('device_id', $this->id)->delete();
+
             $token = $this->user->createToken('rep-app');
             $token->accessToken->forceFill(['device_id' => $this->id])->save();
 
             return $token;
         });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function auditSnapshot(): array
+    {
+        return [
+            'user_id' => $this->user_id,
+            'device_id' => $this->identifier,
+            'name' => $this->name,
+            'app_version' => $this->app_version,
+            'revoked_at' => $this->revoked_at,
+        ];
     }
 
     /**

@@ -3,12 +3,9 @@
 namespace App\Auth;
 
 use App\Actions\RecordSecurityEvent;
-use App\Enums\BlockType;
-use App\Enums\ErrorCode;
 use App\Enums\SecurityEventKind;
 use App\Enums\UserType;
 use App\Exceptions\ApiException;
-use App\Models\Block;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
 
@@ -18,7 +15,10 @@ use App\Models\User;
  */
 final readonly class ValidateRepToken
 {
-    public function __construct(private RecordSecurityEvent $recordSecurityEvent) {}
+    public function __construct(
+        private RepAccess $repAccess,
+        private RecordSecurityEvent $recordSecurityEvent,
+    ) {}
 
     /**
      * @throws ApiException When the token is valid but its owner may not enter.
@@ -32,21 +32,10 @@ final readonly class ValidateRepToken
             return false;
         }
 
-        $errorCode = match (true) {
-            Block::isActiveFor(BlockType::Device, $device->identifier) => ErrorCode::DeviceBlocked,
-            // The contract has no code of its own for a blocked phone.
-            Block::isActiveFor(BlockType::Phone, $user->phone) => ErrorCode::AccountDisabled,
-            default => null,
-        };
+        $denial = $this->repAccess->denialFor($user, $device->identifier);
 
-        if ($errorCode !== null) {
-            $this->recordSecurityEvent->handle(SecurityEventKind::BlockedAttempt, phone: $user->phone, deviceIdentifier: $device->identifier);
-
-            throw new ApiException($errorCode);
-        }
-
-        if ($user->isDeactivated()) {
-            throw new ApiException(ErrorCode::AccountDisabled);
+        if ($denial !== null) {
+            throw new ApiException($denial);
         }
 
         if ($device->isRevoked()) {
