@@ -71,12 +71,29 @@ class User extends Authenticatable
 
     protected static function booted(): void
     {
+        // A representative carries stock: their place comes with the account.
+        static::saved(function (self $user): void {
+            if ($user->wasRecentlyCreated || $user->wasChanged(['type', 'deactivated_at'])) {
+                Location::keepFor($user);
+            }
+        });
+
         // The Clerk account was matched by email: a new email needs a new match.
         static::updating(function (self $user): void {
             if ($user->isDirty('email') && ! $user->isDirty('clerk_user_id')) {
                 $user->clerk_user_id = null;
             }
         });
+    }
+
+    /**
+     * The place of a representative's stock.
+     *
+     * @return HasOne<Location, $this>
+     */
+    public function stockLocation(): HasOne
+    {
+        return $this->hasOne(Location::class);
     }
 
     /**

@@ -22,7 +22,8 @@ class UserController extends Controller
     public function index(ListUsersRequest $request, #[CurrentUser] User $viewer): AnonymousResourceCollection
     {
         $users = $request->applyFilters(User::query()->visibleTo($viewer))
-            ->with(['roles', 'governorates', 'manager', 'agent.governorates', 'currentDevice']);
+            ->with(['roles', 'governorates', 'manager', 'agent.governorates', 'currentDevice'])
+            ->when(in_array('location', $request->validated('include', []), true), fn ($query) => $query->with(['stockLocation', 'agent.location']));
 
         return UserResource::collection($request->paginate($users));
     }
@@ -41,7 +42,7 @@ class UserController extends Controller
 
     public function show(User $user, #[CurrentUser] User $viewer): UserResource
     {
-        return new UserResource(User::query()->visibleTo($viewer)->findOrFail($user->id));
+        return new UserResource(User::query()->visibleTo($viewer)->findOrFail($user->id)->load(['stockLocation', 'agent.location']));
     }
 
     public function store(SaveUserRequest $request, SaveUser $saveUser): JsonResponse

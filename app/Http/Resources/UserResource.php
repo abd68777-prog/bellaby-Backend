@@ -29,8 +29,9 @@ class UserResource extends JsonResource
             'last_login_at' => $this->last_login_at,
             'last_sync_at' => $device?->last_sync_at,
             'created_at' => $this->created_at,
-            // Stock places and visits have no tables yet.
-            'location_id' => null,
+            // Filled where the places are loaded: one account, or `include=location`.
+            'location_id' => $this->resource->relationLoaded('stockLocation') ? ($this->stockLocation->id ?? $this->agent?->location?->id) : null,
+            // Visits have no tables yet.
             'today_session' => null,
             'today_visits_count' => null,
             'device' => $device === null ? null : [

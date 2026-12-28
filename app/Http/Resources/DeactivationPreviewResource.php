@@ -2,9 +2,13 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Location;
 use App\Models\User;
+use App\Support\Stock\BalanceLines;
+use App\Support\Stock\Balances;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The contract's `DeactivationPreview`: what still depends on an account.
@@ -21,8 +25,14 @@ class DeactivationPreviewResource extends JsonResource
         $device = $this->currentDevice;
 
         return [
-            // Stock, tasks, requests and deliveries have no tables yet.
-            'balance' => [],
+            'balance' => app(BalanceLines::class)->of(
+                DB::query()->fromSub(Balances::query(), 's')
+                    ->whereIn('s.location_id', Location::query()->ofUser($this->id)->select('id'))
+                    ->where(fn ($any) => $any->where('quantity', '!=', 0)->orWhere('in_transit_out', '!=', 0)->orWhere('held_for_damage', '!=', 0))
+                    ->orderBy('item_id')->orderBy('expiry_date')->orderBy('batch_id')
+                    ->get(),
+            ),
+            // Tasks, requests and deliveries have no tables yet.
             'last_sync_at' => $device?->last_sync_at,
             'open_tasks_assigned_to' => 0,
             'open_tasks_assigned_by' => 0,

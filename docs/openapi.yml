@@ -9912,7 +9912,12 @@ components:
       properties:
         location: {$ref: '#/components/schemas/LocationRef'}
         item: {$ref: '#/components/schemas/ItemRef'}
-        batch: {$ref: '#/components/schemas/BatchRef'}
+        batch:
+          type: object
+          allOf:
+          - {$ref: '#/components/schemas/BatchRef'}
+          nullable: true
+          description: null مع group_by=item (سطر يجمع دفعات الصنف)
         quantity: {type: integer, description: المتاح بالعلب بعد خصم in_transit_out وheld_for_damage؛ سالب جائز لرصيد المندوب وحده}
         in_transit_out: {type: integer, description: مصروف لم يؤكَّد}
         held_for_damage: {type: integer, default: 0, description: محجوز لتقرير تالف بانتظار القرار (مستودع أو وكيل)}

@@ -37,6 +37,11 @@ final readonly class DataScope
         };
     }
 
+    public function isLimited(): bool
+    {
+        return $this->isLimited;
+    }
+
     /**
      * Rows that belong to a representative, by their user id.
      *

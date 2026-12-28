@@ -1,16 +1,23 @@
 <?php
 
 use App\Http\Controllers\NotImplementedController;
+use App\Http\Controllers\Stock\BalanceController;
+use App\Http\Controllers\Stock\DiscrepancyController;
+use App\Http\Controllers\Stock\ExpiryAlertController;
+use App\Http\Controllers\Stock\FefoController;
+use App\Http\Controllers\Stock\LocationController;
+use App\Http\Controllers\Stock\LowStockController;
+use App\Http\Controllers\Stock\MovementController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:clerk')->group(function (): void {
-    Route::get('/locations', NotImplementedController::class);
-    Route::post('/locations', NotImplementedController::class)->middleware('permission:locations.manage');
-    Route::get('/stock/balances', NotImplementedController::class)->middleware('permission:stock.view,sample_stock.view,agent_stock.view,batches.view');
-    Route::get('/stock/discrepancies', NotImplementedController::class)->middleware('permission:flags.view,stock.view');
-    Route::get('/stock/expiry-alerts', NotImplementedController::class)->middleware('permission:stock.view,agent_stock.view');
-    Route::get('/stock/low-stock', NotImplementedController::class)->middleware('permission:stock.view');
-    Route::get('/stock/movements', NotImplementedController::class)->middleware('permission:stock_movements.view');
+    Route::get('/locations', [LocationController::class, 'index']);
+    Route::post('/locations', [LocationController::class, 'store'])->middleware('permission:locations.manage');
+    Route::get('/stock/balances', BalanceController::class)->middleware('permission:stock.view,sample_stock.view,agent_stock.view,batches.view');
+    Route::get('/stock/discrepancies', DiscrepancyController::class)->middleware('permission:flags.view,stock.view');
+    Route::get('/stock/expiry-alerts', ExpiryAlertController::class)->middleware('permission:stock.view,agent_stock.view');
+    Route::get('/stock/low-stock', LowStockController::class)->middleware('permission:stock.view');
+    Route::get('/stock/movements', MovementController::class)->middleware('permission:stock_movements.view');
     Route::get('/stock-receipts', NotImplementedController::class)->middleware('permission:stock.receive');
     Route::post('/stock-receipts', NotImplementedController::class)->middleware(['permission:stock.receive', 'idempotent']);
     Route::get('/stock-receipts/{id}', NotImplementedController::class)->middleware('permission:stock.receive');
@@ -18,5 +25,5 @@ Route::middleware('auth:clerk')->group(function (): void {
 });
 
 Route::middleware('auth:clerk,rep')->group(function (): void {
-    Route::get('/stock/fefo-suggestion', NotImplementedController::class)->middleware('permission:transfers.create,deliveries.create');
+    Route::get('/stock/fefo-suggestion', FefoController::class)->middleware('permission:transfers.create,deliveries.create');
 });
