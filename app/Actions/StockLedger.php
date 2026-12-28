@@ -16,6 +16,8 @@ use App\Models\StockHold;
 use App\Models\StockMovement;
 use App\Models\User;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -29,6 +31,7 @@ final readonly class StockLedger
      * @param  ?Location  $from  Null for stock that enters.
      * @param  ?Location  $to  Null for stock that leaves.
      * @param  ?CarbonInterface  $occurredAt  When it happened, if before now.
+     * @param  bool  $consumesHold  The record's hold on this batch at the source ends with the movement.
      *
      * @throws ApiException When the source lacks the stock or the target may not hold the item.
      */
@@ -43,6 +46,7 @@ final readonly class StockLedger
         User $by,
         ?CarbonInterface $occurredAt = null,
         ?int $reversesId = null,
+        bool $consumesHold = false,
     ): StockMovement {
         if ($quantity < 1 || ($from === null && $to === null)) {
             throw new InvalidArgumentException('A movement takes at least one unit from or to a place.');
@@ -53,7 +57,7 @@ final readonly class StockLedger
             $this->ensureMayHold($to->type, $batch->item->type);
         }
 
-        return DB::transaction(function () use ($batch, $from, $to, $quantity, $kind, $refType, $refId, $by, $occurredAt, $reversesId): StockMovement {
+        return DB::transaction(function () use ($batch, $from, $to, $quantity, $kind, $refType, $refId, $by, $occurredAt, $reversesId, $consumesHold): StockMovement {
             // Always in the same order, so two opposite movements cannot wait for each other.
             $places = array_values(array_filter([$from, $to]));
             usort($places, fn (Location $a, Location $b): int => $a->id <=> $b->id);
@@ -61,6 +65,17 @@ final readonly class StockLedger
 
             foreach ($places as $place) {
                 $balances[$place->id] = $this->lock($place, $batch);
+            }
+
+            $at = $occurredAt ?? now();
+
+            if ($from !== null && $consumesHold) {
+                // The same instant, so the stock is never both held and gone.
+                $this->endHold(
+                    $this->openHolds($refType, $refId)->where(['location_id' => $from->id, 'batch_id' => $batch->id])->get(),
+                    $balances[$from->id],
+                    $at,
+                );
             }
 
             if ($from !== null) {
@@ -82,7 +97,7 @@ final readonly class StockLedger
                 'ref_id' => $refId,
                 'reverses_id' => $reversesId,
                 'user_id' => $by->id,
-                'occurred_at' => $occurredAt ?? now(),
+                'occurred_at' => $at,
                 'received_at' => now(),
             ]);
         });
@@ -100,7 +115,9 @@ final readonly class StockLedger
         }
 
         return DB::transaction(function () use ($location, $batch, $quantity, $kind, $refType, $refId): StockHold {
-            $this->ensureAvailable($location, $this->lock($location, $batch), $quantity);
+            $balance = $this->lock($location, $batch);
+            $this->ensureAvailable($location, $balance, $quantity);
+            $balance->increment('held', $quantity);
 
             return StockHold::query()->create([
                 'location_id' => $location->id,
@@ -115,14 +132,51 @@ final readonly class StockLedger
     }
 
     /**
-     * Ends the holds of a record. Release before moving what was held.
+     * Ends the holds of a record. To move what was held, pass `consumesHold` to
+     * `move()` instead. Call it with the record locked, in a transaction that
+     * began after its holds were made.
      *
-     * @param  ?CarbonInterface  $at  The `occurred_at` of the movement that follows: at any past
-     *                                moment the stock is then either held or gone, never both.
+     * @param  ?CarbonInterface  $at  The `occurred_at` of a movement that follows.
      */
     public function release(StockMovementRefType $refType, int $refId, ?CarbonInterface $at = null): void
     {
-        StockHold::query()->where(['ref_type' => $refType, 'ref_id' => $refId])->whereNull('released_at')->update(['released_at' => $at ?? now()]);
+        DB::transaction(function () use ($refType, $refId, $at): void {
+            // Not a locking read: it would lock the gap beside the record's
+            // holds, where the next record inserts its own.
+            $holds = $this->openHolds($refType, $refId)->orderBy('batch_id')->orderBy('location_id')->get();
+
+            foreach ($holds->groupBy(fn (StockHold $hold): string => "{$hold->batch_id}:{$hold->location_id}") as $together) {
+                $balance = StockBalance::query()
+                    ->where(['location_id' => $together[0]->location_id, 'batch_id' => $together[0]->batch_id])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $this->endHold($together, $balance, $at ?? now());
+            }
+        });
+    }
+
+    /**
+     * @return Builder<StockHold>
+     */
+    private function openHolds(StockMovementRefType $refType, int $refId): Builder
+    {
+        return StockHold::query()->where(['ref_type' => $refType, 'ref_id' => $refId])->whereNull('released_at');
+    }
+
+    /**
+     * @param  Collection<int, StockHold>  $holds  Of one place and batch.
+     * @param  StockBalance  $balance  Theirs, locked.
+     */
+    private function endHold(Collection $holds, StockBalance $balance, CarbonInterface $at): void
+    {
+        foreach ($holds as $hold) {
+            // By its key, which locks that row alone. One released meanwhile
+            // is not counted twice.
+            if (StockHold::query()->whereKey($hold->id)->whereNull('released_at')->update(['released_at' => $at]) === 1) {
+                $balance->decrement('held', $hold->quantity);
+            }
+        }
     }
 
     private function lock(Location $location, Batch $batch): StockBalance
@@ -143,32 +197,15 @@ final readonly class StockLedger
             return;
         }
 
-        // A locking read: a plain one would see the holds as they were when
-        // the transaction began, and miss one committed since.
-        $held = (int) StockHold::query()
-            ->where(['location_id' => $location->id, 'batch_id' => $balance->batch_id])
-            ->whereNull('released_at')
-            ->lockForUpdate()
-            ->sum('quantity');
-
-        if ($balance->on_hand - $held < $quantity) {
+        // Read with the balance's lock, so it counts every hold committed since.
+        if ($balance->on_hand - $balance->held < $quantity) {
             throw new ApiException(ErrorCode::InsufficientStock);
         }
     }
 
-    /**
-     * A warehouse holds everything, an agent products, a representative samples
-     * and promotional material.
-     */
     private function ensureMayHold(LocationType $place, ItemType $item): void
     {
-        $allowed = match ($place) {
-            LocationType::Warehouse => true,
-            LocationType::Agent => $item === ItemType::Product,
-            LocationType::Rep => $item !== ItemType::Product,
-        };
-
-        if (! $allowed) {
+        if (! $place->holds($item)) {
             throw new ApiException(ErrorCode::ItemTypeNotAllowedHere);
         }
     }

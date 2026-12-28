@@ -10,8 +10,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $location_id
  * @property int $batch_id
  * @property int $on_hand
+ * @property int $held The sum of its open holds.
  */
-#[Fillable(['location_id', 'batch_id', 'on_hand'])]
+#[Fillable(['location_id', 'batch_id', 'on_hand', 'held'])]
 class StockBalance extends Model
 {
     public $timestamps = false;
@@ -21,6 +22,6 @@ class StockBalance extends Model
      */
     protected function casts(): array
     {
-        return ['on_hand' => 'integer'];
+        return ['on_hand' => 'integer', 'held' => 'integer'];
     }
 }

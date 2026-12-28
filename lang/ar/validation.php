@@ -227,5 +227,12 @@ return [
         'lines.*.batch_no' => 'رقم الدفعة',
         'lines.*.expiry_date' => 'تاريخ الانتهاء',
         'lines.*.quantity' => 'الكمية',
+        'from_location_id' => 'موقع المصدر',
+        'to_location_id' => 'المستلم',
+        'sample_request_id' => 'طلب العينات',
+        'lines.*.batch_id' => 'الدفعة',
+        'batch_id' => 'الدفعة',
+        'to_location_type' => 'نوع المستلم',
+        'in_transit_over_hours' => 'ساعات الانتظار',
     ],
 ];

@@ -20,4 +20,17 @@ enum LocationType: string
             self::Rep => 'مندوب',
         };
     }
+
+    /**
+     * A warehouse holds everything, an agent products, a representative samples
+     * and promotional material.
+     */
+    public function holds(ItemType $item): bool
+    {
+        return match ($this) {
+            self::Warehouse => true,
+            self::Agent => $item === ItemType::Product,
+            self::Rep => $item !== ItemType::Product,
+        };
+    }
 }

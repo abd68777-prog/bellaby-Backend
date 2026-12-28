@@ -2,7 +2,9 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\TransferStatus;
 use App\Models\Location;
+use App\Models\Transfer;
 use App\Models\User;
 use App\Support\Stock\BalanceLines;
 use App\Support\Stock\Balances;
@@ -23,6 +25,11 @@ class DeactivationPreviewResource extends JsonResource
     public function toArray(Request $request): array
     {
         $device = $this->currentDevice;
+        $incoming = Transfer::query()
+            ->whereIn('to_location_id', Location::query()->ofUser($this->id)->select('id'))
+            ->where('status', TransferStatus::InTransit)
+            ->orderBy('id')
+            ->get();
 
         return [
             'balance' => app(BalanceLines::class)->of(
@@ -38,9 +45,16 @@ class DeactivationPreviewResource extends JsonResource
             'open_tasks_assigned_by' => 0,
             'open_requests' => 0,
             'unpaid_deliveries_value' => null,
-            'pending_documents' => [],
-            'outcome' => $device === null ? [] : [
-                ['what' => 'الجهاز المربوط: '.($device->name ?? $device->identifier), 'goes_to' => 'يُفك ربطه وتنتهي جلسته'],
+            'pending_documents' => $incoming
+                ->map(fn (Transfer $transfer): array => ['type' => 'transfer', 'id' => $transfer->id, 'status' => $transfer->status->value])
+                ->all(),
+            'outcome' => [
+                ...$device === null ? [] : [
+                    ['what' => 'الجهاز المربوط: '.($device->name ?? $device->identifier), 'goes_to' => 'يُفك ربطه وتنتهي جلسته'],
+                ],
+                ...$incoming
+                    ->map(fn (Transfer $transfer): array => ['what' => 'صرف بالطريق: '.$transfer->reference(), 'goes_to' => 'يبقى بالطريق، ويلغيه اللوجستي إن لم يبقَ من يستلمه'])
+                    ->all(),
             ],
         ];
     }

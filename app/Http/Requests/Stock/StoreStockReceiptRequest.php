@@ -6,7 +6,7 @@ use App\Enums\BatchStatus;
 use App\Enums\ErrorCode;
 use App\Enums\LocationType;
 use App\Enums\SettingGroup;
-use App\Exceptions\ApiException;
+use App\Http\Requests\Concerns\ReportsBusinessErrors;
 use App\Models\Batch;
 use App\Models\Item;
 use App\Models\Location;
@@ -17,18 +17,11 @@ use Closure;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 
-/**
- * Every broken rule comes back at once, those of the fields' shape and the
- * business ones together.
- */
 class StoreStockReceiptRequest extends FormRequest
 {
-    private const int MAX_LATE_DAYS = 7;
+    use ReportsBusinessErrors;
 
-    /**
-     * @var list<ErrorCode> The business rules broken, one per message added.
-     */
-    private array $broken = [];
+    private const int MAX_LATE_DAYS = 7;
 
     /**
      * @return array<string, list<string>>
@@ -61,30 +54,10 @@ class StoreStockReceiptRequest extends FormRequest
         return [$this->checkLocation(...), $this->checkLines(...)];
     }
 
-    protected function failedValidation(Validator $validator): void
+    protected function businessCodes(): array
     {
-        $errors = $validator->errors();
-
-        throw new ApiException($this->errorCodeFor($errors->count()), $errors->toArray());
-    }
-
-    /**
-     * A plain mistake comes first. A missing confirmation is named only when it
-     * is all that is wrong, or the client would ask for one in vain.
-     */
-    private function errorCodeFor(int $messages): ErrorCode
-    {
-        if ($messages > count($this->broken)) {
-            return ErrorCode::ValidationFailed;
-        }
-
-        foreach ([ErrorCode::BatchExpiryMismatch, ErrorCode::BatchExpired, ErrorCode::BatchSuspended] as $errorCode) {
-            if (in_array($errorCode, $this->broken, true)) {
-                return $errorCode;
-            }
-        }
-
-        return ErrorCode::NearExpiryConfirmationRequired;
+        // A missing confirmation comes last, or the client would ask for one in vain.
+        return [ErrorCode::BatchExpiryMismatch, ErrorCode::BatchExpired, ErrorCode::BatchSuspended, ErrorCode::NearExpiryConfirmationRequired];
     }
 
     private function checkLocation(Validator $validator): void
@@ -169,11 +142,5 @@ class StoreStockReceiptRequest extends FormRequest
                 $this->break($validator, $field, ErrorCode::NearExpiryConfirmationRequired);
             }
         }
-    }
-
-    private function break(Validator $validator, string $field, ErrorCode $errorCode): void
-    {
-        $validator->errors()->add($field, $errorCode->message());
-        $this->broken[] = $errorCode;
     }
 }
