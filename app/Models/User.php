@@ -61,7 +61,9 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory;
 
-    use HasRoles;
+    use HasRoles {
+        hasPermissionTo as holdsPermissionTo;
+    }
     use Notifiable;
 
     /** @var array<string, mixed> */
@@ -121,6 +123,69 @@ class User extends Authenticatable
     }
 
     /**
+     * The package's check, widened by a current delegation: the middleware,
+     * `can` and `checkPermissionTo` all come through here. Use
+     * `holdsPermissionTo` for what the user's own role grants.
+     *
+     * @param  string|Permission  $permission
+     */
+    public function hasPermissionTo($permission, ?string $guardName = null): bool
+    {
+        return $this->holdsPermissionTo($permission, $guardName)
+            || $this->delegatorOf(is_string($permission) ? $permission : $permission->name) !== null;
+    }
+
+    /**
+     * Whose delegation the user acts by when using a permission, for the audit
+     * log. Null when their own role grants it, or nothing does.
+     */
+    public function actingOnBehalfOf(string $permission): ?self
+    {
+        return $this->holdsPermissionTo($permission) ? null : $this->delegatorOf($permission);
+    }
+
+    /**
+     * The role's permissions and the delegated ones.
+     *
+     * @return list<string>
+     */
+    public function permissionKeys(): array
+    {
+        $delegator = $this->currentDelegator();
+
+        return array_values($this->getAllPermissions()->pluck('name')
+            ->merge($delegator?->delegablePermissionKeys() ?? [])
+            ->unique()
+            ->sort()
+            ->all());
+    }
+
+    /**
+     * What the user passes on by delegating.
+     *
+     * @return list<string>
+     */
+    public function delegablePermissionKeys(): array
+    {
+        return array_values($this->getAllPermissions()->where('is_delegable', true)->pluck('name')->all());
+    }
+
+    /**
+     * Who delegated to the user for today. A closed account passes nothing on.
+     */
+    public function currentDelegation(): ?Delegation
+    {
+        if ($this->type !== UserType::Web) {
+            return null;
+        }
+
+        return Delegation::query()->current()
+            ->where('delegate_id', $this->id)
+            ->whereRelation('delegator', 'deactivated_at', null)
+            ->first();
+    }
+
+    /**
      * Whoever acts by a temporary delegation may not decide on what is their
      * own. The role that holds the permission itself may: nobody is above it.
      *
@@ -130,7 +195,7 @@ class User extends Authenticatable
      */
     public function ensureMayDecide(string $permission, ?int ...$ownerIds): void
     {
-        if (in_array($this->id, $ownerIds, true) && ! $this->checkPermissionTo($permission)) {
+        if (in_array($this->id, $ownerIds, true) && ! $this->holdsPermissionTo($permission)) {
             throw new ApiException(ErrorCode::SelfDecisionForbidden);
         }
     }
@@ -210,6 +275,18 @@ class User extends Authenticatable
     public function agent(): BelongsTo
     {
         return $this->belongsTo(Agent::class);
+    }
+
+    private function currentDelegator(): ?self
+    {
+        return $this->currentDelegation()?->delegator;
+    }
+
+    private function delegatorOf(string $permission): ?self
+    {
+        $delegator = $this->currentDelegator();
+
+        return $delegator !== null && in_array($permission, $delegator->delegablePermissionKeys(), true) ? $delegator : null;
     }
 
     /**

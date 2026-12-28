@@ -126,6 +126,7 @@ return [
     ],
 
     'attributes' => [
+        'delegate_id' => 'المفوَّض',
         'decision' => 'القرار',
         'action' => 'الإجراء',
         'value' => 'القيمة',

@@ -5,6 +5,7 @@ namespace Tests\Feature\Models;
 use App\Enums\ErrorCode;
 use App\Enums\SystemRole;
 use App\Exceptions\ApiException;
+use App\Models\Delegation;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -37,5 +38,20 @@ class UserTest extends TestCase
         $this->expectExceptionObject(new ApiException(ErrorCode::SelfDecisionForbidden));
 
         $delegate->ensureMayDecide('stock_counts.approve', $executive->id, $delegate->id);
+    }
+
+    public function test_a_delegate_uses_the_permission_but_not_on_their_own_request(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $executive = User::factory()->withRole(SystemRole::Executive)->create();
+        $delegate = User::factory()->withRole(SystemRole::Logistics)->create();
+        Delegation::factory()->create(['delegator_id' => $executive->id, 'delegate_id' => $delegate->id]);
+
+        $this->assertTrue($delegate->checkPermissionTo('stock_counts.approve'));
+        $delegate->ensureMayDecide('stock_counts.approve', $executive->id);
+
+        $this->expectExceptionObject(new ApiException(ErrorCode::SelfDecisionForbidden));
+
+        $delegate->ensureMayDecide('stock_counts.approve', $delegate->id);
     }
 }

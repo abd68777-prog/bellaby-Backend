@@ -1,8 +1,8 @@
 <?php
 
+use App\Http\Controllers\Delegations\DelegationController;
 use App\Http\Controllers\Devices\DeviceChangeRequestController;
 use App\Http\Controllers\Devices\DeviceController;
-use App\Http\Controllers\NotImplementedController;
 use App\Http\Controllers\Roles\PermissionController;
 use App\Http\Controllers\Roles\RoleController;
 use App\Http\Controllers\Security\BlockController;
@@ -16,10 +16,10 @@ Route::middleware('auth:clerk')->group(function (): void {
     Route::get('/blocks', [BlockController::class, 'index'])->middleware('permission:security.manage');
     Route::post('/blocks', [BlockController::class, 'store'])->middleware('permission:security.manage');
     Route::post('/blocks/{block}/lift', [BlockController::class, 'lift'])->whereNumber('block')->middleware('permission:security.manage');
-    Route::get('/delegations', NotImplementedController::class)->middleware('permission:delegations.manage');
-    Route::post('/delegations', NotImplementedController::class)->middleware('permission:delegations.manage');
-    Route::get('/delegations/scope', NotImplementedController::class)->middleware('permission:delegations.manage');
-    Route::post('/delegations/{id}/end', NotImplementedController::class)->middleware('permission:delegations.manage');
+    Route::get('/delegations', [DelegationController::class, 'index'])->middleware('permission:delegations.manage');
+    Route::post('/delegations', [DelegationController::class, 'store'])->middleware('permission:delegations.manage');
+    Route::get('/delegations/scope', [DelegationController::class, 'scope'])->middleware('permission:delegations.manage');
+    Route::post('/delegations/{delegation}/end', [DelegationController::class, 'end'])->whereNumber('delegation')->middleware('permission:delegations.manage');
     Route::get('/device-change-requests', [DeviceChangeRequestController::class, 'index'])->middleware('permission:devices.manage');
     Route::post('/device-change-requests/{deviceChangeRequest}/decision', [DeviceChangeRequestController::class, 'decide'])->whereNumber('deviceChangeRequest')->middleware('permission:devices.manage');
     Route::get('/devices', [DeviceController::class, 'index'])->middleware('permission:devices.manage');

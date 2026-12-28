@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Roles;
 
 use App\Enums\PermissionModule;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\PermissionResource;
 use App\Models\Permission;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Collection;
 
 class PermissionController extends Controller
 {
@@ -20,13 +22,11 @@ class PermissionController extends Controller
         $modules = [];
 
         foreach (PermissionModule::cases() as $module) {
-            $permissions = [];
-
-            foreach ($byModule->get($module->value, []) as $permission) {
-                $permissions[] = ['key' => $permission->name, 'label' => $permission->label, 'delegable' => $permission->is_delegable];
-            }
-
-            $modules[] = ['module' => $module->value, 'module_label' => $module->label(), 'permissions' => $permissions];
+            $modules[] = [
+                'module' => $module->value,
+                'module_label' => $module->label(),
+                'permissions' => PermissionResource::collection($byModule->get($module->value, new Collection)),
+            ];
         }
 
         return new JsonResponse(['data' => $modules]);
