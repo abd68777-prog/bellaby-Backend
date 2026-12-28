@@ -34,6 +34,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property bool $is_department_head
  * @property ?int $manager_id
  * @property ?CarbonImmutable $deactivated_at
+ * @property CarbonImmutable $created_at
  * @property ?User $manager
  * @property ?Agent $agent
  * @property Collection<int, Governorate> $governorates

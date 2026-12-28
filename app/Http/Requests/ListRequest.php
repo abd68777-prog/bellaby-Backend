@@ -44,6 +44,39 @@ abstract class ListRequest extends FormRequest
     }
 
     /**
+     * Names of the filters that take several values. The contract's clients
+     * repeat the name (`kind=A&kind=B`), of which PHP keeps only the last.
+     *
+     * @return list<string>
+     */
+    protected function listFilters(): array
+    {
+        return [];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $values = [];
+
+        foreach (explode('&', (string) $this->server('QUERY_STRING')) as $pair) {
+            [$name, $value] = [...explode('=', $pair, 2), ''];
+            $name = preg_replace('/\[\d*\]$/', '', urldecode($name));
+
+            if (in_array($name, $this->listFilters(), true)) {
+                $values[$name][] = urldecode($value);
+            }
+        }
+
+        // Not merge(): that fills the body when the client sends a JSON header.
+        $this->query->add($values);
+    }
+
+    public function perPage(): int
+    {
+        return (int) ($this->validated('per_page') ?? self::DEFAULT_PER_PAGE);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function rules(): array
@@ -122,8 +155,8 @@ abstract class ListRequest extends FormRequest
 
         return $query
             ->orderBy($query->getModel()->getQualifiedKeyName(), $direction)
-            ->paginate((int) ($this->validated('per_page') ?? self::DEFAULT_PER_PAGE))
-            ->withQueryString();
+            ->paginate($this->perPage())
+            ->appends($this->query());
     }
 
     /**

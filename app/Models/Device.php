@@ -22,6 +22,7 @@ use Laravel\Sanctum\NewAccessToken;
  * @property ?string $app_version
  * @property ?string $push_token
  * @property CarbonImmutable $bound_at
+ * @property ?CarbonImmutable $last_sync_at
  * @property ?CarbonImmutable $revoked_at
  * @property User $user
  */
