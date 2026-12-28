@@ -17,6 +17,8 @@ return [
     'clerk' => [
         'api_url' => env('CLERK_API_URL', 'https://api.clerk.com/v1'),
         'secret_key' => env('CLERK_SECRET_KEY'),
+        // The frontend's sign-up page, where an invitation's link leads.
+        'invitation_url' => env('CLERK_INVITATION_URL'),
         'jwt_key' => str_replace('\\n', "\n", (string) env('CLERK_JWT_KEY', '')),
         'authorized_parties' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('CLERK_AUTHORIZED_PARTIES', ''))))),
     ],

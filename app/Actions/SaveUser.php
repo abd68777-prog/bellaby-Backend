@@ -6,6 +6,7 @@ use App\Enums\AuditAction;
 use App\Enums\ErrorCode;
 use App\Enums\UserType;
 use App\Exceptions\ApiException;
+use App\Jobs\SyncClerkInvitation;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -45,6 +46,10 @@ final readonly class SaveUser
             $this->save($user, $input);
             $user->recordAudit(AuditAction::UserCreate, after: $user->auditSnapshot());
 
+            if ($user->type === UserType::Web) {
+                SyncClerkInvitation::dispatch($user->id)->afterCommit();
+            }
+
             return $user;
         });
     }
@@ -55,7 +60,12 @@ final readonly class SaveUser
     private function update(User $user, array $input): User
     {
         return $user->audited(AuditAction::UserUpdate, function () use ($user, $input): User {
+            $formerEmail = $user->email;
             $this->save($user, $input);
+
+            if ($user->wasChanged(['email', 'type'])) {
+                SyncClerkInvitation::dispatch($user->id, $formerEmail)->afterCommit();
+            }
 
             // Only the app has a phone to bind.
             if ($user->type !== UserType::Rep) {

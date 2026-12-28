@@ -3,6 +3,8 @@
 namespace App\Actions;
 
 use App\Enums\AuditAction;
+use App\Enums\UserType;
+use App\Jobs\SyncClerkInvitation;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -27,6 +29,7 @@ final readonly class SetUserActivation
 
             // A web session needs no ending: the guard refuses the account.
             $user->boundDevice()?->revoke('تعطيل الحساب');
+            $this->syncInvitation($user);
 
             return $user;
         });
@@ -44,10 +47,21 @@ final readonly class SetUserActivation
                 $user->audited(AuditAction::UserActivate, fn () => $user
                     ->forceFill(['deactivated_at' => null, 'deactivation_reason' => null])
                     ->save());
+                $this->syncInvitation($user);
             }
 
             return $user;
         });
+    }
+
+    /**
+     * A closed account loses its pending invitation, a reopened one gets a new one.
+     */
+    private function syncInvitation(User $user): void
+    {
+        if ($user->type === UserType::Web && $user->clerk_user_id === null) {
+            SyncClerkInvitation::dispatch($user->id)->afterCommit();
+        }
     }
 
     private function lock(User $user): User
