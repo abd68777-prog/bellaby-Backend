@@ -211,6 +211,8 @@ return [
         'reason' => 'السبب',
         'phone' => 'رقم الهاتف',
         'file' => 'الملف',
+        'purpose' => 'الغرض',
+        'visit_client_uuid' => 'معرّف الزيارة',
         'code' => 'رمز التحقق',
         'device_id' => 'معرّف الجهاز',
         'device_name' => 'اسم الجهاز',
