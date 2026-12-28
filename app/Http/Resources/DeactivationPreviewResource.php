@@ -2,9 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\StockCountStatus;
 use App\Enums\TransferStatus;
 use App\Enums\WithdrawStatus;
 use App\Models\Location;
+use App\Models\StockCount;
 use App\Models\Transfer;
 use App\Models\User;
 use App\Models\WithdrawRequest;
@@ -33,6 +35,7 @@ class DeactivationPreviewResource extends JsonResource
             ->orderBy('id')
             ->get();
         $withdrawals = WithdrawRequest::query()->where('rep_id', $this->id)->where('status', WithdrawStatus::Requested)->orderBy('id')->get();
+        $counts = StockCount::query()->where('assigned_to', $this->id)->where('status', StockCountStatus::InProgress)->orderBy('id')->get();
 
         return [
             'balance' => app(BalanceLines::class)->of(
@@ -55,6 +58,9 @@ class DeactivationPreviewResource extends JsonResource
                 ...$withdrawals
                     ->map(fn (WithdrawRequest $withdrawal): array => ['type' => 'withdraw_request', 'id' => $withdrawal->id, 'status' => $withdrawal->status->value])
                     ->all(),
+                ...$counts
+                    ->map(fn (StockCount $count): array => ['type' => 'stock_count', 'id' => $count->id, 'status' => $count->status->value])
+                    ->all(),
             ],
             'outcome' => [
                 ...$device === null ? [] : [
@@ -65,6 +71,9 @@ class DeactivationPreviewResource extends JsonResource
                     ->all(),
                 ...$withdrawals
                     ->map(fn (WithdrawRequest $withdrawal): array => ['what' => 'طلب سحب: '.$withdrawal->reference(), 'goes_to' => 'يبقى مطلوباً، ويؤكده اللوجستي عنه بالكمية التي استلمها'])
+                    ->all(),
+                ...$counts
+                    ->map(fn (StockCount $count): array => ['what' => 'جرد قيد العدّ رقم '.$count->id, 'goes_to' => 'يبقى مفتوحاً، ويعدّه اللوجستي'])
                     ->all(),
             ],
         ];

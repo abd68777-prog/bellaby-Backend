@@ -56,12 +56,14 @@ abstract class PendingDecisionSource
         $query = $this->waitingFor($user);
         $model = $query->getModel();
 
+        // Only these three, whatever the source selects for its descriptions:
+        // every part of the union must have the same columns.
         return $query->toBase()
-            ->selectRaw('? as kind', [$this->kind()->value])
-            ->addSelect([
+            ->select([
                 $model->getQualifiedKeyName().' as ref_id',
                 $model->qualifyColumn($this->waitingSinceColumn()).' as waiting_since',
-            ]);
+            ])
+            ->selectRaw('? as kind', [$this->kind()->value]);
     }
 
     /**

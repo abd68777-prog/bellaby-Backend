@@ -238,6 +238,8 @@ return [
         'site_phone' => 'هاتف الموقع',
         'governorate_id' => 'المحافظة',
         'from_location_id' => 'موقع المصدر',
+        'assigned_to' => 'المكلَّف بالجرد',
+        'actual_qty' => 'الكمية الفعلية',
         'to_location_id' => 'المستلم',
         'sample_request_id' => 'طلب العينات',
         'rep_id' => 'المندوب',

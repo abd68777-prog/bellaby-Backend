@@ -2,6 +2,7 @@
 
 use App\Support\PendingDecisions\DeviceChangeDecisions;
 use App\Support\PendingDecisions\SecurityEventDecisions;
+use App\Support\PendingDecisions\StockCountDecisions;
 
 return [
 
@@ -18,6 +19,7 @@ return [
     'sources' => [
         DeviceChangeDecisions::class,
         SecurityEventDecisions::class,
+        StockCountDecisions::class,
     ],
 
 ];
