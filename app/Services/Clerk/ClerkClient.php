@@ -15,7 +15,8 @@ use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 
 /**
- * The few Clerk Backend API calls that signing in and inviting need. When Clerk
+ * The few Clerk Backend API calls that signing in, inviting and the demo
+ * accounts need. When Clerk
  * cannot answer, the request fails with a 503: a 401 would sign the user out.
  */
 final readonly class ClerkClient
@@ -32,11 +33,40 @@ final readonly class ClerkClient
     }
 
     /**
+     * Whether the key belongs to a development instance, where test addresses
+     * work and accounts stand for nobody.
+     */
+    public function isTestInstance(): bool
+    {
+        return str_starts_with((string) $this->secretKey, 'sk_test_');
+    }
+
+    /**
      * Whether someone signed up with this email already.
      */
     public function hasAccount(string $email): bool
     {
-        return $this->get('/users', ['email_address' => $email]) !== [];
+        return $this->accountId($email) !== null;
+    }
+
+    public function accountId(string $email): ?string
+    {
+        return $this->get('/users', ['email_address' => $email])[0]['id'] ?? null;
+    }
+
+    /**
+     * An account that signs in with a password, its email counted as verified.
+     */
+    public function createAccount(string $email, string $password): void
+    {
+        $this->send('/users', fn (PendingRequest $http): Response => $http->post('/users', ['email_address' => [$email], 'password' => $password]));
+    }
+
+    public function setPassword(string $clerkUserId, string $password): void
+    {
+        $path = '/users/'.rawurlencode($clerkUserId);
+
+        $this->send($path, fn (PendingRequest $http): Response => $http->patch($path, ['password' => $password]));
     }
 
     /**
