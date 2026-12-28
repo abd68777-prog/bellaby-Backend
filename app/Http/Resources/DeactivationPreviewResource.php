@@ -3,9 +3,11 @@
 namespace App\Http\Resources;
 
 use App\Enums\TransferStatus;
+use App\Enums\WithdrawStatus;
 use App\Models\Location;
 use App\Models\Transfer;
 use App\Models\User;
+use App\Models\WithdrawRequest;
 use App\Support\Stock\BalanceLines;
 use App\Support\Stock\Balances;
 use Illuminate\Http\Request;
@@ -30,6 +32,7 @@ class DeactivationPreviewResource extends JsonResource
             ->where('status', TransferStatus::InTransit)
             ->orderBy('id')
             ->get();
+        $withdrawals = WithdrawRequest::query()->where('rep_id', $this->id)->where('status', WithdrawStatus::Requested)->orderBy('id')->get();
 
         return [
             'balance' => app(BalanceLines::class)->of(
@@ -45,15 +48,23 @@ class DeactivationPreviewResource extends JsonResource
             'open_tasks_assigned_by' => 0,
             'open_requests' => 0,
             'unpaid_deliveries_value' => null,
-            'pending_documents' => $incoming
-                ->map(fn (Transfer $transfer): array => ['type' => 'transfer', 'id' => $transfer->id, 'status' => $transfer->status->value])
-                ->all(),
+            'pending_documents' => [
+                ...$incoming
+                    ->map(fn (Transfer $transfer): array => ['type' => 'transfer', 'id' => $transfer->id, 'status' => $transfer->status->value])
+                    ->all(),
+                ...$withdrawals
+                    ->map(fn (WithdrawRequest $withdrawal): array => ['type' => 'withdraw_request', 'id' => $withdrawal->id, 'status' => $withdrawal->status->value])
+                    ->all(),
+            ],
             'outcome' => [
                 ...$device === null ? [] : [
                     ['what' => 'الجهاز المربوط: '.($device->name ?? $device->identifier), 'goes_to' => 'يُفك ربطه وتنتهي جلسته'],
                 ],
                 ...$incoming
                     ->map(fn (Transfer $transfer): array => ['what' => 'صرف بالطريق: '.$transfer->reference(), 'goes_to' => 'يبقى بالطريق، ويلغيه اللوجستي إن لم يبقَ من يستلمه'])
+                    ->all(),
+                ...$withdrawals
+                    ->map(fn (WithdrawRequest $withdrawal): array => ['what' => 'طلب سحب: '.$withdrawal->reference(), 'goes_to' => 'يبقى مطلوباً، ويؤكده اللوجستي عنه بالكمية التي استلمها'])
                     ->all(),
             ],
         ];

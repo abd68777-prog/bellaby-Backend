@@ -127,6 +127,8 @@ return [
 
     'expired_batch' => 'الدفعة :batch منتهية الصلاحية منذ :date، ولا يمكن صرفها.',
     'duplicate_line' => 'الدفعة مذكورة في سطر آخر. اجمع الكمية في سطر واحد.',
+    'line_not_requested' => 'هذه الدفعة ليست في الطلب.',
+    'missing_requested_lines' => 'اذكر كل أسطر الطلب، ولو بكمية صفر.',
     'duplicate_item_line' => 'الصنف مذكور في سطر آخر. اجمع الكمية في سطر واحد.',
     'sample_request_closed' => 'طلب العينات لم يعد جديداً.',
     'sample_request_rep' => 'المستلم ليس المندوب صاحب طلب العينات.',
@@ -242,6 +244,7 @@ return [
         'requested_by' => 'الطالب',
         'lines.*.batch_id' => 'الدفعة',
         'batch_id' => 'الدفعة',
+        'lines.*.actual_quantity' => 'الكمية الفعلية',
         'to_location_type' => 'نوع المستلم',
         'in_transit_over_hours' => 'ساعات الانتظار',
     ],
