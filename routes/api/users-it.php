@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Devices\DeviceChangeRequestController;
+use App\Http\Controllers\Devices\DeviceController;
 use App\Http\Controllers\NotImplementedController;
 use App\Http\Controllers\Roles\PermissionController;
 use App\Http\Controllers\Roles\RoleController;
@@ -16,10 +18,10 @@ Route::middleware('auth:clerk')->group(function (): void {
     Route::post('/delegations', NotImplementedController::class)->middleware('permission:delegations.manage');
     Route::get('/delegations/scope', NotImplementedController::class)->middleware('permission:delegations.manage');
     Route::post('/delegations/{id}/end', NotImplementedController::class)->middleware('permission:delegations.manage');
-    Route::get('/device-change-requests', NotImplementedController::class)->middleware('permission:devices.manage');
-    Route::post('/device-change-requests/{id}/decision', NotImplementedController::class)->middleware('permission:devices.manage');
-    Route::get('/devices', NotImplementedController::class)->middleware('permission:devices.manage');
-    Route::post('/devices/{id}/revoke', NotImplementedController::class)->middleware('permission:devices.manage');
+    Route::get('/device-change-requests', [DeviceChangeRequestController::class, 'index'])->middleware('permission:devices.manage');
+    Route::post('/device-change-requests/{deviceChangeRequest}/decision', [DeviceChangeRequestController::class, 'decide'])->whereNumber('deviceChangeRequest')->middleware('permission:devices.manage');
+    Route::get('/devices', [DeviceController::class, 'index'])->middleware('permission:devices.manage');
+    Route::post('/devices/{device}/revoke', [DeviceController::class, 'revoke'])->whereNumber('device')->middleware('permission:devices.manage');
     Route::get('/permissions', PermissionController::class)->middleware('permission:roles.manage');
     Route::get('/roles', [RoleController::class, 'index'])->middleware('permission:roles.manage,users.manage');
     Route::post('/roles', [RoleController::class, 'store'])->middleware('permission:roles.manage');

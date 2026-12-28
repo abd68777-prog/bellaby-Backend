@@ -54,7 +54,7 @@ class DeviceChangeRequestControllerTest extends TestCase
     }
 
     /**
-     * What IT's approval will do (BE-10).
+     * What IT's approval leaves behind.
      */
     private function approve(): DeviceChangeRequest
     {

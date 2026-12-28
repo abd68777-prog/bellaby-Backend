@@ -7,6 +7,7 @@ use App\Enums\SystemRole;
 use App\Models\DeviceChangeRequest;
 use App\Models\SecurityEvent;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Symfony\Component\Yaml\Yaml;
@@ -41,6 +42,8 @@ class PendingDecisionControllerTest extends TestCase
 
     public function test_it_receives_every_kind_with_the_oldest_first(): void
     {
+        // A Wednesday: the 24 work hours end on Thursday.
+        $this->travelTo(CarbonImmutable::parse('2026-11-25T07:00:00Z'));
         $event = SecurityEvent::factory()->create(['email' => 'stranger@example.com', 'occurred_at' => now()->subHours(2)]);
         $late = DeviceChangeRequest::factory()->create(['created_at' => now()->subHour()]);
         $early = DeviceChangeRequest::factory()->create(['created_at' => now()->subHours(3)]);
@@ -58,7 +61,7 @@ class PendingDecisionControllerTest extends TestCase
                 'title' => 'طلب تغيير جهاز: '.$early->user->name,
                 'requested_by' => ['id' => $early->user_id, 'name' => $early->user->name],
                 'meta' => ['new_device_name' => 'Samsung A25'],
-                'due_at' => null,
+                'due_at' => '2026-11-26T04:00:00.000000Z',
             ])
             ->assertJsonPath('data.1.kind', 'SECURITY_EVENT')
             ->assertJsonPath('data.1.title', 'محاولة غير مصرّحة: stranger@example.com')

@@ -82,6 +82,40 @@ final readonly class BusinessCalendar
         return CarbonImmutable::createFromFormat('!Y-m', $month, $this->timezone)->addMonth()->utc();
     }
 
+    /**
+     * The instant a number of work hours after another. The contract names no
+     * opening times, so every hour of a work day counts.
+     */
+    public function addWorkHours(DateTimeInterface $instant, int $hours): CarbonImmutable
+    {
+        $moment = $this->local($instant);
+        $seconds = $hours * 3600;
+
+        while (true) {
+            $nextDay = $moment->startOfDay()->addDay();
+
+            if ($this->isWorkDay($moment)) {
+                $secondsLeft = $nextDay->getTimestamp() - $moment->getTimestamp();
+
+                if ($seconds <= $secondsLeft) {
+                    return $moment->addSeconds($seconds)->utc();
+                }
+
+                $seconds -= $secondsLeft;
+            }
+
+            $moment = $nextDay;
+        }
+    }
+
+    /**
+     * Friday is always off. The official holidays join it here (BE-17).
+     */
+    private function isWorkDay(CarbonImmutable $localDay): bool
+    {
+        return ! $localDay->isFriday();
+    }
+
     private function local(DateTimeInterface $instant): CarbonImmutable
     {
         return CarbonImmutable::instance($instant)->setTimezone($this->timezone);

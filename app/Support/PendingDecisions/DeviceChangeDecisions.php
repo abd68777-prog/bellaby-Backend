@@ -45,8 +45,7 @@ final class DeviceChangeDecisions extends PendingDecisionSource
             'title' => $this->kind()->label().': '.$record->user->name,
             'requested_by' => $record->user,
             'meta' => ['new_device_name' => $record->device_name],
-            // 24 work hours, once the holidays are known (BE-11).
-            'due_at' => null,
+            'due_at' => $record->dueAt(),
         ];
     }
 }

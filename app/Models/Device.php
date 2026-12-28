@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AuditAction;
+use App\Enums\DeviceStatus;
 use App\Models\Concerns\Auditable;
 use Carbon\CarbonImmutable;
 use Database\Factories\DeviceFactory;
@@ -25,7 +26,10 @@ use Laravel\Sanctum\NewAccessToken;
  * @property CarbonImmutable $bound_at
  * @property ?CarbonImmutable $last_sync_at
  * @property ?CarbonImmutable $revoked_at
+ * @property ?string $revoke_reason
+ * @property ?int $approved_by
  * @property User $user
+ * @property ?User $approvedBy
  */
 #[Fillable(['user_id', 'identifier', 'name', 'app_version', 'push_token', 'bound_at'])]
 class Device extends Model
@@ -38,6 +42,20 @@ class Device extends Model
     public function isRevoked(): bool
     {
         return $this->revoked_at !== null;
+    }
+
+    public function status(): DeviceStatus
+    {
+        return $this->isRevoked() ? DeviceStatus::Revoked : DeviceStatus::Active;
+    }
+
+    /**
+     * Whether nothing came from the phone after an instant. One that never
+     * synced counts from the day it was bound.
+     */
+    public function isStaleSince(CarbonImmutable $instant): bool
+    {
+        return ($this->last_sync_at ?? $this->bound_at)->lessThanOrEqualTo($instant);
     }
 
     /**
@@ -87,6 +105,16 @@ class Device extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Who let the phone replace another one. Nobody for a first phone.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function approvedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
     }
 
     /**
