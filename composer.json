@@ -57,7 +57,9 @@
         ],
         "test": [
             "@php artisan config:clear --ansi @no_additional_args",
-            "@php artisan test --parallel --processes=4"
+            "@php tests/contract-coverage.php --clear",
+            "@php artisan test --parallel --processes=4",
+            "@php tests/contract-coverage.php"
         ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",

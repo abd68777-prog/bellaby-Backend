@@ -39,7 +39,7 @@ docker compose down                                   # إيقاف مع الاح
 ## فحص الكود
 
 ```sh
-composer test      # الاختبارات بالتوازي على bellaby_testing
+composer test      # الاختبارات بالتوازي على bellaby_testing، ثم نسبة تغطية العقد
 composer lint      # تنسيق Pint
 composer analyse   # فحص Larastan
 ```
