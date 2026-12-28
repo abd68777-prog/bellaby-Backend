@@ -8830,7 +8830,7 @@ paths:
       x-permissions: [access_logs.view]
 components:
   securitySchemes:
-    clerkAuth: {type: http, scheme: bearer, bearerFormat: JWT, description: 'مستخدمو الويب: توكن جلسة Clerk (دخول Google). الخادم يتحقق عبر JWKS ويربط بالبريد.'}
+    clerkAuth: {type: http, scheme: bearer, bearerFormat: JWT, description: 'مستخدمو الويب: توكن جلسة Clerk (دخول Google أو رمز على الإيميل). الخادم يتحقق عبر JWKS ويربط بالبريد.'}
     repAuth: {type: http, scheme: bearer, description: توكن Sanctum للمندوب من /auth/rep/otp/verify، مربوط بالجهاز.}
   parameters:
     Id:
@@ -9372,7 +9372,7 @@ components:
       type: object
       properties:
         name: {type: string, maxLength: 100}
-        email: {type: string, format: email, description: 'مستخدم ويب: بريد Google'}
+        email: {type: string, format: email, description: 'مستخدم ويب: بريد الدخول (Google أو رمز)'}
         phone: {$ref: '#/components/schemas/Phone'}
         role_id: {type: integer}
         department: {$ref: '#/components/schemas/Department'}
@@ -9388,7 +9388,7 @@ components:
           enum: [WEB, REP]
           description: يجب أن يطابق منصة الدور (422 `role_platform_mismatch`)
       required: [name, type, role_id]
-      description: WEB يلزمه email (أي بريد Google؛ فريد)، وREP يلزمه phone (فريد). `is_department_head` يلزمه department. 422 `email_taken` / `phone_taken`.
+      description: WEB يلزمه email (أي بريد يصله الرمز أو حساب Google؛ فريد)، وREP يلزمه phone (فريد). `is_department_head` يلزمه department. 422 `email_taken` / `phone_taken`.
     Profile:
       type: object
       properties:

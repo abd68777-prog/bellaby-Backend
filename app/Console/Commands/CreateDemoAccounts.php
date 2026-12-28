@@ -14,7 +14,6 @@ use App\Models\User;
 use App\Services\Clerk\ClerkClient;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\RequestException;
-use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 
 /**
@@ -27,7 +26,6 @@ class CreateDemoAccounts extends Command
      * @var string
      */
     protected $signature = 'app:create-demo-accounts
-        {--password= : For every web account; a random one when left out}
         {--rep-phone= : Also make a representative who signs in with this number}';
 
     /**
@@ -56,7 +54,6 @@ class CreateDemoAccounts extends Command
             return self::FAILURE;
         }
 
-        $password = (string) ($this->option('password') ?? Str::password(16, symbols: false));
         $rows = [];
 
         try {
@@ -68,12 +65,8 @@ class CreateDemoAccounts extends Command
                 $email = "demo.{$role->value}+clerk_test@example.com";
 
                 // Clerk first: the new account then needs no invitation.
-                $clerkUserId = $clerk->accountId($email);
-
-                if ($clerkUserId === null) {
-                    $clerk->createAccount($email, $password);
-                } else {
-                    $clerk->setPassword($clerkUserId, $password);
+                if (! $clerk->hasAccount($email)) {
+                    $clerk->createAccount($email);
                 }
 
                 if (User::query()->where('email', $email)->doesntExist()) {
@@ -113,14 +106,13 @@ class CreateDemoAccounts extends Command
         }
 
         $this->table(['Role', 'Sign in with'], $rows);
-        $this->info("Password of the web accounts: {$password}");
-        $this->line('If Clerk asks for a code on a new device, try 424242.');
+        $this->info('Web accounts sign in with the email and the code 424242; no email is sent.');
 
         return self::SUCCESS;
     }
 
     /**
-     * What Clerk said when it refused, such as a password that is too short.
+     * What Clerk said when it refused.
      */
     private function clerkReason(ServiceUnavailableHttpException $exception): string
     {

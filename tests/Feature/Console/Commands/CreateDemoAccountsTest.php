@@ -33,8 +33,8 @@ class CreateDemoAccountsTest extends TestCase
         $governorate = Governorate::factory()->create();
         Http::fake(['*' => Http::response([])]);
 
-        $this->artisan('app:create-demo-accounts', ['--password' => 'Demo-pass-2026'])
-            ->expectsOutputToContain('Demo-pass-2026')
+        $this->artisan('app:create-demo-accounts')
+            ->expectsOutputToContain('424242')
             ->assertSuccessful();
 
         $this->assertSame(11, User::query()->count());
@@ -44,7 +44,7 @@ class CreateDemoAccountsTest extends TestCase
                 $user = User::query()->where('email', "demo.{$role->value}+clerk_test@example.com")->sole();
                 $this->assertTrue($user->hasRole($role));
                 Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
-                    && $request->data() === ['email_address' => [$user->email], 'password' => 'Demo-pass-2026']);
+                    && $request->data() === ['email_address' => [$user->email]]);
             }
         }
 
@@ -54,7 +54,7 @@ class CreateDemoAccountsTest extends TestCase
         $this->assertSame([$governorate->id], User::role(SystemRole::Supervisor->value, config()->string('auth.defaults.guard'))->sole()->governorates->modelKeys());
     }
 
-    public function test_running_again_only_sets_the_new_password(): void
+    public function test_running_again_leaves_the_accounts_as_they_are(): void
     {
         Http::fake(['*' => Http::response([])]);
         $this->artisan('app:create-demo-accounts')->assertSuccessful();
@@ -62,13 +62,10 @@ class CreateDemoAccountsTest extends TestCase
         Http::swap(new Factory);
         Http::preventStrayRequests();
         Http::fake(['*' => Http::response([['id' => 'user_demo']])]);
-        $this->artisan('app:create-demo-accounts', ['--password' => 'Other-pass-2026'])->assertSuccessful();
+        $this->artisan('app:create-demo-accounts')->assertSuccessful();
 
         $this->assertSame([11, 1], [User::query()->count(), Agent::query()->count()]);
-        Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH'
-            && str_ends_with($request->url(), '/users/user_demo')
-            && $request->data() === ['password' => 'Other-pass-2026']);
-        Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
+        Http::assertNotSent(fn (Request $request): bool => $request->method() !== 'GET');
     }
 
     public function test_a_representative_is_made_only_when_a_number_is_given(): void
@@ -107,11 +104,11 @@ class CreateDemoAccountsTest extends TestCase
     public function test_it_stops_and_says_why_clerk_refused(): void
     {
         Http::fake(['*' => fn (Request $request) => $request->method() === 'POST'
-            ? Http::response(['errors' => [['message' => 'short', 'long_message' => 'Passwords must be 15 characters or more.']]], 422)
+            ? Http::response(['errors' => [['message' => 'taken', 'long_message' => 'That email address is taken.']]], 422)
             : Http::response([])]);
 
         $this->artisan('app:create-demo-accounts')
-            ->expectsOutputToContain('Clerk refused: Passwords must be 15 characters or more.')
+            ->expectsOutputToContain('Clerk refused: That email address is taken.')
             ->assertFailed();
 
         $this->assertSame(0, User::query()->count());
