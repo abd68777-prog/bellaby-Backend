@@ -79,7 +79,9 @@ class UploadTest extends TestCase
 
         $url = Upload::factory()->create(['disk' => 's3'])->url();
 
-        $this->assertStringContainsString('X-Amz-Expires=900', $url);
+        // The SDK counts from its own clock, so a second may have passed.
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+        $this->assertEqualsWithDelta(900, (int) $query['X-Amz-Expires'], 5);
         $this->assertStringContainsString('X-Amz-Signature=', $url);
     }
 

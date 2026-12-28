@@ -13,6 +13,7 @@ php artisan key:generate
 mysql -uroot -e "CREATE DATABASE bellaby; CREATE DATABASE bellaby_testing"
 php artisan migrate
 php artisan db:seed --class=RolesAndPermissionsSeeder   # الأدوار والصلاحيات من العقد؛ آمن للإعادة
+php artisan app:create-user you@example.com             # أول حساب، انظر «أول مستخدم»
 php artisan serve
 ```
 
@@ -35,6 +36,45 @@ docker compose down                                   # إيقاف مع الاح
 | MySQL | `127.0.0.1:3320`، المستخدم `bellaby` وكلمة المرور `secret` | `DOCKER_DB_PORT` |
 
 هذه الإعدادات للتطوير المحلي فقط.
+
+## ربط الفرونت (أول تشغيل بـ Docker)
+
+المطلوب: Docker Desktop فقط، ولا حاجة لـ PHP على الجهاز.
+
+1. انسخ `.env.example` إلى `.env`.
+2. ولّد مفتاح التطبيق وضعه في `.env` عند `APP_KEY=`:
+
+   ```sh
+   docker compose build app
+   docker compose run --rm --no-deps --entrypoint php app artisan key:generate --show
+   ```
+
+3. أضف في `.env` إعدادات Clerk من **نفس تطبيق Clerk الذي يستعمله الفرونت**:
+
+   | المتغير | القيمة |
+   |---|---|
+   | `CLERK_SECRET_KEY` | المفتاح السري (مطلوب) |
+   | `CLERK_AUTHORIZED_PARTIES` | عنوان الفرونت، مثل `http://localhost:3000`؛ أكثر من عنوان بفواصل |
+   | `CLERK_JWT_KEY` | المفتاح العام PEM (اختياري) |
+
+4. شغّل: `docker compose up -d --build`. الـ migrations والأدوار تُنفَّذ تلقائياً.
+5. أنشئ [أول مستخدم](#أول-مستخدم).
+6. من الفرونت: أرسل توكن جلسة Clerk في `Authorization: Bearer <token>`، وجرّب `GET http://localhost:8030/api/v1/me`.
+
+بعد كل `git pull`: `docker compose up -d --build`. المسارات غير المبنية بعد ترد 501.
+
+**دخول المندوب (التطبيق):** مع `OTP_DRIVER=log` لا يُرسل الرمز، بل يُكتب في السجل: `docker compose logs -f app`.
+
+## أول مستخدم
+
+لا أحد يسجّل نفسه: الحساب يُنشأ أولاً بالإيميل، ثم يدخل صاحبه بـ Clerk بالإيميل نفسه. بدون ذلك يُرفض الدخول بـ `account_not_provisioned`.
+
+```sh
+docker compose exec app php artisan app:create-user you@example.com   # على Docker
+php artisan app:create-user you@example.com                           # على Laragon
+```
+
+الدور الافتراضي `it`، وهو يدير الحسابات. لتجربة شاشات دور آخر استعمل إيميلاً آخر مع `--role`، مثل `--role=logistics` أو `--role=sales_manager`. و`--name` لتحديد الاسم. حسابات الوكلاء والمندوبين تُنشأ من الواجهة.
 
 ## فحص الكود
 
