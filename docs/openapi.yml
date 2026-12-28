@@ -3157,7 +3157,7 @@ paths:
     post:
       tags: [Transfers]
       summary: اعتماد صرف (→ IN_TRANSIT)
-      description: 'الصلاحية: `transfers.create`. اللوجستي. للوكيل منتجات فقط، وللمندوب عينات ومواد فقط (`item_type_not_allowed_here`). دفعة موقوفة: `batch_suspended`.
+      description: 'الصلاحية: `transfers.create`. اللوجستي. للوكيل منتجات فقط، وللمندوب عينات ومواد فقط (`item_type_not_allowed_here`). دفعة موقوفة: `batch_suspended`. دفعة منتهية الصلاحية لا تُصرف: `batch_expired`.
         ينقص رصيد المستودع ولا يزيد رصيد المستلم قبل تأكيده. مع sample_request_id يجوز صرف أقل من المطلوب. «المتاح» = `quantity` في `GET /stock/balances?location_id&item_id&group_by=batch`
         (المصروف غير المؤكد مخصوم أصلًا). مع sample_request_id: لا يتجاوز المطلوب لكل صنف (422 `exceeds_requested`) ولا صنفًا غير مطلوب (422 `item_not_requested`)،
         والأقل يُغلق الطلب DISPATCHED. لا صرف من مستودع إلى مستودع. كل أخطاء 422 ترجع معًا بمفاتيح `lines.N.*`.'

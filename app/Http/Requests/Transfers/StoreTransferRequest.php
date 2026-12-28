@@ -9,6 +9,7 @@ use App\Http\Requests\Concerns\ReportsBusinessErrors;
 use App\Models\Batch;
 use App\Models\Item;
 use App\Models\Location;
+use App\Support\BusinessCalendar;
 use App\Support\Stock\Balances;
 use Closure;
 use Illuminate\Contracts\Validation\Validator;
@@ -48,7 +49,7 @@ class StoreTransferRequest extends FormRequest
 
     protected function businessCodes(): array
     {
-        return [ErrorCode::ItemTypeNotAllowedHere, ErrorCode::BatchSuspended, ErrorCode::InsufficientStock];
+        return [ErrorCode::ItemTypeNotAllowedHere, ErrorCode::BatchExpired, ErrorCode::BatchSuspended, ErrorCode::InsufficientStock];
     }
 
     private function check(Validator $validator): void
@@ -103,6 +104,7 @@ class StoreTransferRequest extends FormRequest
             ->where('location_id', $from->id)
             ->whereIn('batch_id', $batches->keys())
             ->pluck('quantity', 'batch_id');
+        $today = app(BusinessCalendar::class)->today();
         $seen = [];
 
         foreach ($lines as $index => $line) {
@@ -146,6 +148,10 @@ class StoreTransferRequest extends FormRequest
             }
 
             $seen[$batch->id] = true;
+
+            if ($batch->expiry_date < $today) {
+                $this->break($validator, "lines.{$index}.batch_id", ErrorCode::BatchExpired, __('validation.expired_batch', ['batch' => $batch->batch_no, 'date' => $batch->expiry_date]));
+            }
 
             if ($batch->status === BatchStatus::Suspended) {
                 $this->break($validator, "lines.{$index}.batch_id", ErrorCode::BatchSuspended);

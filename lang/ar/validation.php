@@ -125,6 +125,7 @@ return [
         'reason' => ['own_account' => 'لا يمكنك تعطيل حسابك.'],
     ],
 
+    'expired_batch' => 'الدفعة :batch منتهية الصلاحية منذ :date، ولا يمكن صرفها.',
     'duplicate_line' => 'الدفعة مذكورة في سطر آخر. اجمع الكمية في سطر واحد.',
 
     'attributes' => [
@@ -227,6 +228,10 @@ return [
         'lines.*.batch_no' => 'رقم الدفعة',
         'lines.*.expiry_date' => 'تاريخ الانتهاء',
         'lines.*.quantity' => 'الكمية',
+        'contact_name' => 'اسم جهة الاتصال',
+        'address' => 'العنوان',
+        'site_phone' => 'هاتف الموقع',
+        'governorate_id' => 'المحافظة',
         'from_location_id' => 'موقع المصدر',
         'to_location_id' => 'المستلم',
         'sample_request_id' => 'طلب العينات',

@@ -131,6 +131,19 @@ class TransferControllerTest extends StockTestCase
             ->assertJsonPath('code', 'batch_suspended');
     }
 
+    public function test_an_expired_batch_is_not_sent_and_receives_a_422_saying_why(): void
+    {
+        $lastDay = $this->batch('today', '2027-03-10');
+        $expired = $this->batch('gone', '2027-03-09');
+        $this->receive($lastDay, $this->warehouse, 5);
+        $this->receive($expired, $this->warehouse, 5);
+
+        $this->send($this->store, [$this->line($expired, 1)])->assertUnprocessable()
+            ->assertJsonPath('code', 'batch_expired')
+            ->assertJsonValidationErrors(['lines.0.batch_id' => '2027-03-09']);
+        $this->send($this->store, [$this->line($lastDay, 1)])->assertCreated();
+    }
+
     public function test_bad_places_and_lines_receive_a_422(): void
     {
         $this->postJson(self::URL)->assertUnprocessable()->assertJsonValidationErrors(['from_location_id', 'to_location_id', 'lines']);

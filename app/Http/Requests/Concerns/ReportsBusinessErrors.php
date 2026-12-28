@@ -32,9 +32,9 @@ trait ReportsBusinessErrors
         throw new ApiException($this->errorCodeFor($errors->count()), $errors->toArray());
     }
 
-    private function break(Validator $validator, string $field, ErrorCode $errorCode): void
+    private function break(Validator $validator, string $field, ErrorCode $errorCode, ?string $message = null): void
     {
-        $validator->errors()->add($field, $errorCode->message());
+        $validator->errors()->add($field, $message ?? $errorCode->message());
         $this->broken[] = $errorCode;
     }
 
