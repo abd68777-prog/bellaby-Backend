@@ -125,6 +125,8 @@ return [
         'reason' => ['own_account' => 'لا يمكنك تعطيل حسابك.'],
     ],
 
+    'duplicate_line' => 'الدفعة مذكورة في سطر آخر. اجمع الكمية في سطر واحد.',
+
     'attributes' => [
         'delegate_id' => 'المفوَّض',
         'workday_hours' => 'ساعات يوم العمل',
@@ -217,5 +219,13 @@ return [
         'sort' => 'الترتيب',
         'kind' => 'النوع',
         'kind.*' => 'النوع',
+        'received_on' => 'تاريخ الاستلام',
+        'confirm_near_expiry' => 'تأكيد قرب الانتهاء',
+        'lines' => 'الأسطر',
+        'lines.*' => 'السطر',
+        'lines.*.item_id' => 'الصنف',
+        'lines.*.batch_no' => 'رقم الدفعة',
+        'lines.*.expiry_date' => 'تاريخ الانتهاء',
+        'lines.*.quantity' => 'الكمية',
     ],
 ];

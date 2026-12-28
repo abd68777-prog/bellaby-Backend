@@ -29,7 +29,7 @@ return [
     'self_decision_forbidden' => 'لا يمكنك اتخاذ القرار فيما يخصك.',
     'item_type_not_allowed_here' => 'نوع الصنف لا يناسب هذا الموقع.',
     'batch_suspended' => 'هذه الدفعة موقوفة.',
-    'batch_expiry_mismatch' => 'رقم الدفعة مسجّل بتاريخ انتهاء مختلف.',
+    'batch_expiry_mismatch' => 'رقم الدفعة مسجّل بتاريخ انتهاء مختلف، راجع العلبة.',
     'batch_expired' => 'هذه الدفعة منتهية الصلاحية.',
     'near_expiry_confirmation_required' => 'الدفعة قريبة الانتهاء. أكّد المتابعة.',
     'insufficient_stock' => 'الرصيد المتاح لا يكفي.',

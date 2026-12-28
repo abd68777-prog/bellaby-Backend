@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\NotImplementedController;
 use App\Http\Controllers\Stock\BalanceController;
 use App\Http\Controllers\Stock\DiscrepancyController;
 use App\Http\Controllers\Stock\ExpiryAlertController;
@@ -8,6 +7,7 @@ use App\Http\Controllers\Stock\FefoController;
 use App\Http\Controllers\Stock\LocationController;
 use App\Http\Controllers\Stock\LowStockController;
 use App\Http\Controllers\Stock\MovementController;
+use App\Http\Controllers\Stock\StockReceiptController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:clerk')->group(function (): void {
@@ -18,10 +18,10 @@ Route::middleware('auth:clerk')->group(function (): void {
     Route::get('/stock/expiry-alerts', ExpiryAlertController::class)->middleware('permission:stock.view,agent_stock.view');
     Route::get('/stock/low-stock', LowStockController::class)->middleware('permission:stock.view');
     Route::get('/stock/movements', MovementController::class)->middleware('permission:stock_movements.view');
-    Route::get('/stock-receipts', NotImplementedController::class)->middleware('permission:stock.receive');
-    Route::post('/stock-receipts', NotImplementedController::class)->middleware(['permission:stock.receive', 'idempotent']);
-    Route::get('/stock-receipts/{id}', NotImplementedController::class)->middleware('permission:stock.receive');
-    Route::post('/stock-receipts/{id}/reverse', NotImplementedController::class)->middleware('permission:stock_receipts.reverse');
+    Route::get('/stock-receipts', [StockReceiptController::class, 'index'])->middleware('permission:stock.receive');
+    Route::post('/stock-receipts', [StockReceiptController::class, 'store'])->middleware(['permission:stock.receive', 'idempotent']);
+    Route::get('/stock-receipts/{id}', [StockReceiptController::class, 'show'])->whereNumber('id')->middleware('permission:stock.receive');
+    Route::post('/stock-receipts/{id}/reverse', [StockReceiptController::class, 'reverse'])->whereNumber('id')->middleware('permission:stock_receipts.reverse');
 });
 
 Route::middleware('auth:clerk,rep')->group(function (): void {

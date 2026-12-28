@@ -9974,7 +9974,7 @@ components:
           enum: [STOCK_COUNT, OFFLINE_CONFLICT, WITHDRAW_ON_BEHALF]
         ref_type: {type: string}
         ref_id: {type: integer}
-        flag_id: {type: integer}
+        flag_id: {type: integer, nullable: true}
         created_at: {type: string, format: date-time}
     ExpiryAlert:
       type: object

@@ -26,7 +26,6 @@ class StockDiscrepancyFactory extends Factory
             'source' => DiscrepancySource::StockCount,
             'ref_type' => 'stock_count',
             'ref_id' => 1,
-            'flag_id' => 1,
         ];
     }
 }
