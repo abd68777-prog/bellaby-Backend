@@ -104,11 +104,24 @@ class CreateDemoAccountsTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_it_stops_when_clerk_refuses(): void
+    public function test_it_stops_and_says_why_clerk_refused(): void
     {
-        Http::fake(['*' => Http::response([], 422)]);
+        Http::fake(['*' => fn (Request $request) => $request->method() === 'POST'
+            ? Http::response(['errors' => [['message' => 'short', 'long_message' => 'Passwords must be 15 characters or more.']]], 422)
+            : Http::response([])]);
 
-        $this->artisan('app:create-demo-accounts')->expectsOutputToContain('Clerk')->assertFailed();
+        $this->artisan('app:create-demo-accounts')
+            ->expectsOutputToContain('Clerk refused: Passwords must be 15 characters or more.')
+            ->assertFailed();
+
+        $this->assertSame(0, User::query()->count());
+    }
+
+    public function test_it_says_so_when_clerk_cannot_be_reached(): void
+    {
+        Http::fake(['*' => Http::failedConnection()]);
+
+        $this->artisan('app:create-demo-accounts')->expectsOutputToContain('Clerk did not answer.')->assertFailed();
 
         $this->assertSame(0, User::query()->count());
     }

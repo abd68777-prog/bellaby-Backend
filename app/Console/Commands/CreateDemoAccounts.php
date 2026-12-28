@@ -13,6 +13,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Clerk\ClerkClient;
 use Illuminate\Console\Command;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 
@@ -101,8 +102,8 @@ class CreateDemoAccounts extends Command
 
                 $rows[] = [SystemRole::Rep->label(), $phone];
             }
-        } catch (ServiceUnavailableHttpException) {
-            $this->error('Clerk refused or did not answer. The log says why.');
+        } catch (ServiceUnavailableHttpException $exception) {
+            $this->error($this->clerkReason($exception));
 
             return self::FAILURE;
         } catch (ApiException $exception) {
@@ -116,6 +117,27 @@ class CreateDemoAccounts extends Command
         $this->line('If Clerk asks for a code on a new device, try 424242.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * What Clerk said when it refused, such as a password that is too short.
+     */
+    private function clerkReason(ServiceUnavailableHttpException $exception): string
+    {
+        $previous = $exception->getPrevious();
+
+        if (! $previous instanceof RequestException) {
+            return 'Clerk did not answer. The log says why.';
+        }
+
+        $reasons = array_filter(array_map(
+            fn (array $error): ?string => $error['long_message'] ?? $error['message'] ?? null,
+            $previous->response->json('errors') ?? [],
+        ));
+
+        return $reasons === []
+            ? "Clerk refused with status {$previous->response->status()}. The log says why."
+            : 'Clerk refused: '.implode(' ', $reasons);
     }
 
     /**
