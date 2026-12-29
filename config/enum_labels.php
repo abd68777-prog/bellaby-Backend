@@ -246,6 +246,7 @@ return [
         'plan_revision_decided' => 'قُرّر طلب تعديل الخطة',
         'leave_requested' => 'طلب إجازة بانتظار قرارك',
         'leave_decided' => 'قُرّر طلب إجازتك',
+        'leave_cancelled' => 'أُلغيت إجازة معتمدة',
         'daily_report_rated' => 'قُيّم تقريرك اليومي',
         'daily_report_rating_due' => 'تقارير يومية تقترب مهلة تقييمها',
         'flag_raised' => 'علامة جديدة',

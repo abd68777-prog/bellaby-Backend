@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\AgentReturnStatus;
+use App\Enums\LeaveStatus;
 use App\Enums\ReturnStatus;
 use App\Enums\StockCountStatus;
 use App\Enums\TransferStatus;
@@ -11,6 +12,7 @@ use App\Models\AgentReturn;
 use App\Models\CustomerReturn;
 use App\Models\DamageReport;
 use App\Models\Delivery;
+use App\Models\Leave;
 use App\Models\Location;
 use App\Models\StockCount;
 use App\Models\Transfer;
@@ -53,6 +55,9 @@ class DeactivationPreviewResource extends JsonResource
             ->orderBy('id')
             ->get();
 
+        $leaves = Leave::query()->where('user_id', $this->id)->where('status', LeaveStatus::Pending)->orderBy('id')->get();
+        $toDecide = Leave::query()->where('approver_id', $this->id)->where('status', LeaveStatus::Pending)->count();
+
         return [
             'balance' => app(BalanceLines::class)->of(
                 DB::query()->fromSub(Balances::query(), 's')
@@ -86,6 +91,9 @@ class DeactivationPreviewResource extends JsonResource
                 ...$agentReturns
                     ->map(fn (AgentReturn $return): array => ['type' => 'agent_return', 'id' => $return->id, 'status' => $return->status->value])
                     ->all(),
+                ...$leaves
+                    ->map(fn (Leave $leave): array => ['type' => 'leave', 'id' => $leave->id, 'status' => $leave->status->value])
+                    ->all(),
             ],
             'outcome' => [
                 ...$device === null ? [] : [
@@ -112,6 +120,10 @@ class DeactivationPreviewResource extends JsonResource
                         'goes_to' => $return->status === AgentReturnStatus::Pending ? 'يبقى بانتظار القرار' : 'يبقى بالطريق حتى يستلمه اللوجستي',
                     ])
                     ->all(),
+                ...$leaves
+                    ->map(fn (Leave $leave): array => ['what' => "إجازة من {$leave->from_date} إلى {$leave->to_date}", 'goes_to' => 'تبقى بانتظار القرار'])
+                    ->all(),
+                ...$toDecide === 0 ? [] : [['what' => "إجازات بانتظار قراره: {$toDecide}", 'goes_to' => 'يقررها المدير التنفيذي']],
             ],
         ];
     }

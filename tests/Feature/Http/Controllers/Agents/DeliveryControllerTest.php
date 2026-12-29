@@ -322,8 +322,7 @@ class DeliveryControllerTest extends DeliveryTestCase
     {
         $id = $this->deliver();
 
-        // The contract's `ConflictDecided` describes a decision, and none was made.
-        $this->withoutContractCheck()->decide($id, $this->executive)->assertConflict()->assertJsonPath('code', 'invalid_status');
+        $this->decide($id, $this->executive)->assertConflict()->assertJsonPath('code', 'invalid_status')->assertJsonPath('current_status', 'UNPAID');
     }
 
     public function test_a_delegate_decides_on_behalf_of_the_executive(): void

@@ -19,9 +19,17 @@ class Holidays
      */
     public function has(string $date): bool
     {
-        $this->dates ??= array_flip(Holiday::query()->pluck('date')->all());
+        return isset($this->dates()[$date]);
+    }
 
-        return isset($this->dates[$date]);
+    /**
+     * The holidays of a period, both days included.
+     *
+     * @return list<string>
+     */
+    public function between(string $from, string $to): array
+    {
+        return array_values(array_filter(array_keys($this->dates()), fn (string $date): bool => $date >= $from && $date <= $to));
     }
 
     /**
@@ -30,5 +38,13 @@ class Holidays
     public function forget(): void
     {
         $this->dates = null;
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function dates(): array
+    {
+        return $this->dates ??= array_flip(Holiday::query()->pluck('date')->all());
     }
 }

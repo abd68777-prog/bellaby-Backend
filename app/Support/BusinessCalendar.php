@@ -84,6 +84,25 @@ final readonly class BusinessCalendar
     }
 
     /**
+     * The work days of a period, both days included, without walking through it.
+     */
+    public function workDaysBetween(string $from, string $to): int
+    {
+        $start = CarbonImmutable::parse($from);
+        $days = (int) $start->diffInDays(CarbonImmutable::parse($to)) + 1;
+        // One Friday in every whole week, and maybe one in the days left over.
+        $fridays = intdiv($days, 7);
+
+        for ($day = $start->addDays($fridays * 7), $left = $days % 7; $left > 0; $day = $day->addDay(), $left--) {
+            $fridays += $day->isFriday() ? 1 : 0;
+        }
+
+        $holidays = array_filter($this->holidays->between($from, $to), fn (string $date): bool => ! CarbonImmutable::parse($date)->isFriday());
+
+        return $days - $fridays - count($holidays);
+    }
+
+    /**
      * The instant a number of work hours after another. The contract names no
      * opening times, so every hour of a work day counts.
      */

@@ -6,6 +6,7 @@ use App\Support\PendingDecisions\DamageReportDecisions;
 use App\Support\PendingDecisions\DeliveryCancelDecisions;
 use App\Support\PendingDecisions\DeliveryWriteOffDecisions;
 use App\Support\PendingDecisions\DeviceChangeDecisions;
+use App\Support\PendingDecisions\LeaveDecisions;
 use App\Support\PendingDecisions\SecurityEventDecisions;
 use App\Support\PendingDecisions\StockCountDecisions;
 
@@ -30,6 +31,7 @@ return [
         DeliveryWriteOffDecisions::class,
         CustomerReturnDecisions::class,
         AgentReturnDecisions::class,
+        LeaveDecisions::class,
     ],
 
 ];

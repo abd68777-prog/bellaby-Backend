@@ -52,6 +52,7 @@ enum NotificationType: string
     case PlanRevisionDecided = 'plan_revision_decided';
     case LeaveRequested = 'leave_requested';
     case LeaveDecided = 'leave_decided';
+    case LeaveCancelled = 'leave_cancelled';
     case DailyReportRated = 'daily_report_rated';
     case DailyReportRatingDue = 'daily_report_rating_due';
     case FlagRaised = 'flag_raised';
@@ -112,6 +113,7 @@ enum NotificationType: string
             self::PlanRevisionDecided => 'قُرّر طلب تعديل الخطة',
             self::LeaveRequested => 'طلب إجازة بانتظار قرارك',
             self::LeaveDecided => 'قُرّر طلب إجازتك',
+            self::LeaveCancelled => 'أُلغيت إجازة معتمدة',
             self::DailyReportRated => 'قُيّم تقريرك اليومي',
             self::DailyReportRatingDue => 'تقارير يومية تقترب مهلة تقييمها',
             self::FlagRaised => 'علامة جديدة',
@@ -173,7 +175,8 @@ enum NotificationType: string
             self::PlanRevisionRequested,
             self::PlanRevisionDecided => NotificationRefType::PlanRevision,
             self::LeaveRequested,
-            self::LeaveDecided => NotificationRefType::Leave,
+            self::LeaveDecided,
+            self::LeaveCancelled => NotificationRefType::Leave,
             self::DailyReportRated,
             self::DailyReportRatingDue => NotificationRefType::DailyReport,
             self::FlagRaised,
@@ -243,6 +246,7 @@ enum NotificationType: string
             self::PlanRevisionDecided => ['G16'],
             self::LeaveRequested => ['G18'],
             self::LeaveDecided => ['G17', 'R28'],
+            self::LeaveCancelled => ['G18'],
             self::DailyReportRated => ['R10'],
             self::DailyReportRatingDue => ['S02'],
             self::FlagRaised => ['S08'],

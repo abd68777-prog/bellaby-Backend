@@ -4493,7 +4493,10 @@ paths:
           description: قرار آخر وصل أولًا (already_decided) أو الحالة لا تسمح (invalid_status)
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ConflictDecided'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/ConflictDecided'}
+                - {$ref: '#/components/schemas/ConflictStatus'}
       x-permissions: [deliveries.approve]
   /deliveries/{id}/refer-dispute:
     post:
@@ -5783,7 +5786,10 @@ paths:
           description: قرار آخر وصل أولًا (already_decided) أو الحالة لا تسمح (invalid_status)
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ConflictDecided'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/ConflictDecided'}
+                - {$ref: '#/components/schemas/ConflictStatus'}
       x-permissions: [leaves.approve]
   /qa-flags:
     get:
@@ -7109,7 +7115,10 @@ paths:
           description: قرار آخر وصل أولًا (already_decided) أو الحالة لا تسمح (invalid_status)
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ConflictDecided'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/ConflictDecided'}
+                - {$ref: '#/components/schemas/ConflictStatus'}
       x-permissions: [plans.approve]
   /scores:
     get:
@@ -12727,7 +12736,7 @@ components:
         low_stock, damage_reported, return_reported, agent_return_requested, agent_return_approved, agent_return_received, return_decided, payment_due_soon,
         payment_due_today, payment_overdue, delivery_approval_requested, delivery_approval_decided, task_assigned, task_submitted, task_decided, task_overdue,
         department_request_new, department_request_decided, periodic_report_due, periodic_report_submitted, periodic_report_reviewed, periodic_report_decided,
-        plan_revision_requested, plan_revision_decided, leave_requested, leave_decided, daily_report_rated, daily_report_rating_due, flag_raised, flag_due_soon,
+        plan_revision_requested, plan_revision_decided, leave_requested, leave_decided, leave_cancelled, daily_report_rated, daily_report_rating_due, flag_raised, flag_due_soon,
         investigation_awaiting_decision, dispute_awaiting_decision, dispute_referred, legal_document_expiring, device_change_requested, security_event,
         month_closing_waiting, employee_of_month_ready, deduction_recorded, site_message_new, app_update_available]
       x-enum-labels: {transfer_in_transit: صرف جديد بالطريق إليك, transfer_cancelled: أُلغي صرف كان بالطريق إليك, transfer_receipt_rejected: رُفض تأكيد
@@ -12741,7 +12750,7 @@ components:
           جديدة لك, task_submitted: سُلّمت مهمة أسندتها, task_decided: قُبل تسليمك أو رُفض, task_overdue: مهمة متأخرة, department_request_new: طلب جديد
           من قسم آخر, department_request_decided: قُرّر طلب قسمك, periodic_report_due: موعد تقرير دوري, periodic_report_submitted: تقرير دوري بانتظار المراجعة,
         periodic_report_reviewed: تقرير دوري بانتظار قرارك, periodic_report_decided: قُرّر في تقريرك الدوري, plan_revision_requested: طلب تعديل خطة, plan_revision_decided: قُرّر
-          طلب تعديل الخطة, leave_requested: طلب إجازة بانتظار قرارك, leave_decided: قُرّر طلب إجازتك, daily_report_rated: قُيّم تقريرك اليومي, daily_report_rating_due: تقارير
+          طلب تعديل الخطة, leave_requested: طلب إجازة بانتظار قرارك, leave_decided: قُرّر طلب إجازتك, leave_cancelled: أُلغيت إجازة معتمدة, daily_report_rated: قُيّم تقريرك اليومي, daily_report_rating_due: تقارير
           يومية تقترب مهلة تقييمها, flag_raised: علامة جديدة, flag_due_soon: علامة تقترب مهلتها, investigation_awaiting_decision: ملف تحقيق بانتظار قرارك,
         dispute_awaiting_decision: نزاع بانتظار قرارك, dispute_referred: دين محال للقانوني, legal_document_expiring: وثيقة قانونية قريبة الانتهاء, device_change_requested: طلب
           تغيير جهاز, security_event: محاولة دخول غير مصرّحة, month_closing_waiting: إغلاق الشهر ينتظر, employee_of_month_ready: ترشيح موظف الشهر جاهز,
@@ -12788,6 +12797,7 @@ components:
         plan_revision_decided: {ref_type: plan_revision, screens: G16}
         leave_requested: {ref_type: leave, screens: G18}
         leave_decided: {ref_type: leave, screens: G17 · R28}
+        leave_cancelled: {ref_type: leave, screens: G18}
         daily_report_rated: {ref_type: daily_report, screens: R10}
         daily_report_rating_due: {ref_type: daily_report, screens: S02}
         flag_raised: {ref_type: flag, screens: S08}
