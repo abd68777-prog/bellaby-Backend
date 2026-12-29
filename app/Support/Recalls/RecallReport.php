@@ -35,7 +35,7 @@ final readonly class RecallReport
 
     public function xlsx(Batch $batch): string
     {
-        return Excel::raw(new RecallSheet([...$this->heading($batch), [], ...$this->holders($batch), [], ...$this->customers($batch)]), ExcelFormat::XLSX);
+        return Excel::raw(new RecallSheet([...$this->heading($batch), [], ...$this->holders($batch), [], ...$this->customers($batch), [], ...$this->returns($batch)]), ExcelFormat::XLSX);
     }
 
     public function pdf(Batch $batch): string
@@ -68,7 +68,9 @@ final readonly class RecallReport
             .'<table>'.implode('', array_map(fn (array $values): string => $row('td', $values), $this->heading($batch))).'</table>'
             .$table($this->holders($batch))
             .'<h3>التسليم للعملاء</h3>'
-            .$table($this->customers($batch));
+            .$table($this->customers($batch))
+            .'<h3>المرتجع من العملاء</h3>'
+            .$table($this->returns($batch));
     }
 
     /**
@@ -116,6 +118,23 @@ final readonly class RecallReport
                 $line['quantity'],
                 $line['delivered_at']->setTimezone($this->timezone)->format('Y-m-d H:i'),
             ], $this->trace->customerDeliveries($batch)),
+        ];
+    }
+
+    /**
+     * @return list<list<string|int>> The column names, then a row per return.
+     */
+    private function returns(Batch $batch): array
+    {
+        return [
+            ['العميل', 'الوكيل', 'الكمية', 'القرار', 'وقت الإرجاع'],
+            ...array_map(fn (array $line): array => [
+                $line['customer_name'],
+                $line['agent']->name,
+                $line['quantity'],
+                $line['status']->label(),
+                $line['at']->setTimezone($this->timezone)->format('Y-m-d H:i'),
+            ], $this->trace->customerReturns($batch)),
         ];
     }
 }

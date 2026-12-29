@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Agents;
 use App\Actions\SaveAgent;
 use App\Enums\BatchStatus;
 use App\Enums\DeliveryStatus;
+use App\Enums\ReturnStatus;
 use App\Enums\TransferStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Agents\ListAgentsRequest;
@@ -13,6 +14,7 @@ use App\Http\Resources\AgentResource;
 use App\Http\Resources\DeliveryResource;
 use App\Http\Resources\TransferResource;
 use App\Models\Agent;
+use App\Models\CustomerReturn;
 use App\Models\Delivery;
 use App\Models\Transfer;
 use App\Models\User;
@@ -83,8 +85,11 @@ class AgentController extends Controller
                 'overdue_value' => $owed['overdue_value'] ?? Money::of(0),
                 'collection_rate_pct' => $owed === null ? 0 : $receivables->rate($owed['paid_value'], $owed['due_value']),
             ],
-            // Returns come with BE-31 and BE-32.
-            'returns' => ['customer_returns_pending' => 0, 'agent_returns_pending' => 0],
+            // Agent returns come with BE-32.
+            'returns' => [
+                'customer_returns_pending' => CustomerReturn::query()->where('status', ReturnStatus::Pending)->whereRelation('line.delivery', 'agent_id', $agent->id)->count(),
+                'agent_returns_pending' => 0,
+            ],
         ]]);
     }
 

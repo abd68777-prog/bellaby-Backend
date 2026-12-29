@@ -38,7 +38,7 @@ class StoreDamageReportRequest extends FormRequest
             'reason_id' => ['required', 'integer', Rule::exists(ListEntry::class, 'id')->where('list_key', ListKey::DamageReasons->value)->where('is_active', true)],
             'note' => ['nullable', 'string', 'max:1000'],
             'attachments' => ['nullable', 'array', 'list', 'max:'.UploadPurpose::DamagePhoto->maxFilesPerRecord()],
-            'attachments.*' => ['bail', 'uuid', 'distinct', new UploadedFor(UploadPurpose::DamagePhoto), Rule::unique('damage_report_attachments', 'upload_id')],
+            'attachments.*' => ['bail', 'uuid', 'distinct', new UploadedFor(UploadPurpose::DamagePhoto), Rule::unique('damage_report_attachments', 'upload_id'), Rule::unique('customer_return_attachments', 'upload_id')],
             'lines' => ['required', 'array', 'list', 'min:1'],
             'lines.*' => ['array'],
             'lines.*.item_id' => ['required', 'integer'],

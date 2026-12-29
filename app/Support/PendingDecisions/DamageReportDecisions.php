@@ -37,6 +37,7 @@ final class DamageReportDecisions extends PendingDecisionSource
     protected function waitingFor(User $user): Builder
     {
         return DamageReport::query()
+            ->visibleTo($user)
             ->with(['location.user', 'location.agent', 'creator'])
             ->where('status', ReturnStatus::Pending)
             // A delegate may not decide on their own report.

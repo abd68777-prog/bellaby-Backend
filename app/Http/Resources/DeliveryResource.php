@@ -4,7 +4,6 @@ namespace App\Http\Resources;
 
 use App\Enums\DeliveryStatus;
 use App\Models\Delivery;
-use App\Models\DeliveryLine;
 use App\Models\User;
 use App\Support\BusinessCalendar;
 use App\Support\Money;
@@ -36,18 +35,7 @@ class DeliveryResource extends JsonResource
             'delivered_at' => $this->delivered_at->toIso8601ZuluString(),
             'expected_payment_date' => $this->expected_payment_date,
             'status' => $this->status,
-            'lines' => $this->lines->map(fn (DeliveryLine $line): array => [
-                'id' => $line->id,
-                'item' => new ItemRefResource($line->batch->item),
-                'batch' => new BatchRefResource($line->batch),
-                'quantity' => $line->quantity,
-                'unit_price' => Money::of($line->unit_price),
-                'line_value' => Money::of($line->unit_price)->times($line->quantity),
-                // Customer returns come with BE-31.
-                'returned_accepted' => 0,
-                'returned_pending' => 0,
-                'returnable_quantity' => $line->quantity,
-            ])->all(),
+            'lines' => DeliveryLineResource::collection($this->lines),
             'estimated_value' => Money::of($this->estimated_value),
             'collected_at' => $this->collected_at?->toIso8601ZuluString(),
             'paid_on_time' => $this->collected_at === null ? null : app(BusinessCalendar::class)->dateOf($this->collected_at) <= $this->expected_payment_date,

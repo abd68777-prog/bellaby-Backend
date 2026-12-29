@@ -67,10 +67,17 @@ class BatchController extends Controller
                     ],
                     $trace->customerDeliveries($batch),
                 ),
-                // Visits come with BE-34, returns with BE-31.
+                // Visits come with BE-34.
                 'visit_distributions' => [],
                 'suspended_at' => $batch->suspended_at,
-                'customer_returns' => [],
+                'customer_returns' => array_map(
+                    fn (array $line): array => [
+                        ...$line,
+                        'agent' => ['id' => $line['agent']->id, 'name' => $line['agent']->name, 'governorates' => UserResource::governorates($line['agent'])],
+                        'at' => $line['at']->toIso8601ZuluString(),
+                    ],
+                    $trace->customerReturns($batch),
+                ),
             ]]);
         }
 

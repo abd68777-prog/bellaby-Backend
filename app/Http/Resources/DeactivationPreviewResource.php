@@ -6,6 +6,7 @@ use App\Enums\ReturnStatus;
 use App\Enums\StockCountStatus;
 use App\Enums\TransferStatus;
 use App\Enums\WithdrawStatus;
+use App\Models\CustomerReturn;
 use App\Models\DamageReport;
 use App\Models\Delivery;
 use App\Models\Location;
@@ -42,6 +43,8 @@ class DeactivationPreviewResource extends JsonResource
         $counts = StockCount::query()->where('assigned_to', $this->id)->where('status', StockCountStatus::InProgress)->orderBy('id')->get();
         $damage = DamageReport::query()->where('created_by', $this->id)->where('status', ReturnStatus::Pending)->orderBy('id')->get();
 
+        $returns = CustomerReturn::query()->where('created_by', $this->id)->where('status', ReturnStatus::Pending)->orderBy('id')->get();
+
         return [
             'balance' => app(BalanceLines::class)->of(
                 DB::query()->fromSub(Balances::query(), 's')
@@ -68,6 +71,9 @@ class DeactivationPreviewResource extends JsonResource
                     ->all(),
                 ...$damage
                     ->map(fn (DamageReport $report): array => ['type' => 'damage_report', 'id' => $report->id, 'status' => $report->status->value])
+                    ->all(),
+                ...$returns
+                    ->map(fn (CustomerReturn $return): array => ['type' => 'customer_return', 'id' => $return->id, 'status' => $return->status->value])
                     ->all(),
             ],
             'outcome' => [

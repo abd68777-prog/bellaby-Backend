@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Records what an agent delivers to a customer, and what becomes of the debt.
@@ -137,6 +138,7 @@ final readonly class SaveDelivery
     {
         return DB::transaction(function () use ($user, $delivery, $data): Delivery {
             $delivery = $this->lockUnpaid($delivery);
+            $this->ensureReturnsAllow($delivery, DeliveryRequestType::from($data['type']));
 
             $delivery->audited(AuditAction::DeliveryRequestApproval, fn () => $delivery->update([
                 'status' => DeliveryStatus::ApprovalPending,
@@ -322,6 +324,27 @@ final readonly class SaveDelivery
             'first_delivery_at' => (clone $deliveries)->min('delivered_at'),
             'last_delivery_at' => (clone $deliveries)->max('delivered_at'),
         ])->save();
+    }
+
+    /**
+     * A return that waits must be decided first. One that was accepted shows
+     * that the delivery happened, and its units are accounted for already, so
+     * cancelling would bring them back twice.
+     *
+     * @throws ValidationException
+     */
+    private function ensureReturnsAllow(Delivery $delivery, DeliveryRequestType $type): void
+    {
+        $lines = $delivery->lines()->lockForUpdate()->get();
+        $problem = match (true) {
+            $lines->sum('returned_pending') > 0 => 'validation.return_pending',
+            $type === DeliveryRequestType::Cancel && $lines->sum('returned_accepted') > 0 => 'validation.return_accepted',
+            default => null,
+        };
+
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['type' => __($problem)]);
+        }
     }
 
     private function lockUnpaid(Delivery $delivery): Delivery

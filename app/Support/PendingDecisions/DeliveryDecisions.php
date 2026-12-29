@@ -34,6 +34,7 @@ abstract class DeliveryDecisions extends PendingDecisionSource
     protected function waitingFor(User $user): Builder
     {
         return Delivery::query()
+            ->visibleTo($user)
             ->with(['customer', 'agent', 'requester'])
             ->where('status', DeliveryStatus::ApprovalPending)
             ->where('request_type', $this->requestType())

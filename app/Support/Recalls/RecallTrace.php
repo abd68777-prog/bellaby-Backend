@@ -3,9 +3,11 @@
 namespace App\Support\Recalls;
 
 use App\Enums\DeliveryStatus;
+use App\Enums\ReturnStatus;
 use App\Enums\StockHoldKind;
 use App\Models\Agent;
 use App\Models\Batch;
+use App\Models\CustomerReturn;
 use App\Models\Delivery;
 use App\Models\Location;
 use Carbon\CarbonImmutable;
@@ -72,6 +74,30 @@ final class RecallTrace
             'agent' => $delivery->agent,
             'quantity' => (int) $delivery->lines->sum('quantity'),
             'delivered_at' => $delivery->delivered_at,
+        ])->values()->all();
+    }
+
+    /**
+     * What customers handed back of the batch, whatever was decided.
+     *
+     * @return list<array{customer_id: int, customer_name: string, agent: Agent, quantity: int, status: ReturnStatus, at: CarbonImmutable}>
+     */
+    public function customerReturns(Batch $batch): array
+    {
+        $returns = CustomerReturn::query()
+            ->whereRelation('line', 'batch_id', $batch->id)
+            ->with(['line.delivery.customer', 'line.delivery.agent.governorates'])
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+
+        return $returns->map(fn (CustomerReturn $return): array => [
+            'customer_id' => $return->line->delivery->customer_id,
+            'customer_name' => $return->line->delivery->customer->name,
+            'agent' => $return->line->delivery->agent,
+            'quantity' => $return->quantity,
+            'status' => $return->status,
+            'at' => $return->created_at,
         ])->values()->all();
     }
 }
