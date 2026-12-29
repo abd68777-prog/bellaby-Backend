@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Agents\AgentController;
+use App\Http\Controllers\Agents\CustomerController;
 use App\Http\Controllers\NotImplementedController;
 use Illuminate\Support\Facades\Route;
 
@@ -10,11 +11,11 @@ Route::middleware('auth:clerk')->group(function (): void {
     Route::get('/agents/{id}', [AgentController::class, 'show'])->whereNumber('id')->middleware('permission:agents.view,agents.manage');
     Route::patch('/agents/{id}', [AgentController::class, 'update'])->whereNumber('id')->middleware('permission:agents.manage');
     Route::get('/agents/{id}/overview', [AgentController::class, 'overview'])->whereNumber('id')->middleware('permission:agents.view');
-    Route::get('/customers', NotImplementedController::class)->middleware('permission:customers.view,customers.create');
-    Route::post('/customers', NotImplementedController::class)->middleware('permission:customers.create');
-    Route::get('/customers/link-suggestions', NotImplementedController::class)->middleware('permission:customers.create');
-    Route::get('/customers/{id}', NotImplementedController::class)->middleware('permission:customers.view,customers.create');
-    Route::patch('/customers/{id}', NotImplementedController::class)->middleware('permission:customers.create');
+    Route::get('/customers', [CustomerController::class, 'index'])->middleware('permission:customers.view,customers.create');
+    Route::post('/customers', [CustomerController::class, 'store'])->middleware('permission:customers.create');
+    Route::get('/customers/link-suggestions', [CustomerController::class, 'linkSuggestions'])->middleware('permission:customers.create');
+    Route::get('/customers/{id}', [CustomerController::class, 'show'])->whereNumber('id')->middleware('permission:customers.view,customers.create');
+    Route::patch('/customers/{id}', [CustomerController::class, 'update'])->whereNumber('id')->middleware('permission:customers.create');
     Route::get('/deliveries', NotImplementedController::class)->middleware('permission:deliveries.create,deliveries.view,deliveries.approve');
     Route::post('/deliveries', NotImplementedController::class)->middleware(['permission:deliveries.create', 'idempotent']);
     Route::post('/deliveries/preview', NotImplementedController::class)->middleware('permission:deliveries.create');

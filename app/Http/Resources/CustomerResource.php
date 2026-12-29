@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\Customer;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * The contract's `Customer`. Needs `Customer::RELATIONS`.
+ *
+ * @mixin Customer
+ */
+class CustomerResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        $point = $this->visitPoint;
+
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'normalized_name' => $this->normalized_name,
+            'governorate' => $this->governorate->only(['id', 'name']),
+            'phone' => $this->phone,
+            'address' => $this->address,
+            'agent' => ['id' => $this->agent->id, 'name' => $this->agent->name, 'governorates' => UserResource::governorates($this->agent)],
+            'visit_point_id' => $this->visit_point_id,
+            'created_by' => new UserRefResource($this->creator),
+            'created_at' => $this->created_at->toIso8601ZuluString(),
+            // Deliveries have no tables yet (BE-30), visits none either (BE-34).
+            'first_delivery_at' => $this->first_delivery_at?->toIso8601ZuluString(),
+            'unpaid_value' => null,
+            'visit_point' => $point === null ? null : [
+                'id' => $point->id,
+                'name' => $point->name,
+                'type' => new ListEntryResource($point->type),
+                'last_visit_at' => null,
+            ],
+            'last_delivery_at' => $this->last_delivery_at?->toIso8601ZuluString(),
+        ];
+    }
+}
