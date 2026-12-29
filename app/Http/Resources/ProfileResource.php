@@ -2,8 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Deduction;
 use App\Models\EmploymentContract;
+use App\Models\MonthClosing;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -33,10 +36,34 @@ class ProfileResource extends JsonResource
             'user' => new UserResource($this->resource),
             'job_description' => $this->roles->first()?->job_description,
             'contract' => $this->contract === null ? null : new EmploymentContractResource($this->contract),
-            // Scores, deductions and tasks have no tables yet.
+            // Scores and tasks have no tables yet.
             'scores' => [],
-            'deductions' => [],
+            'deductions' => DeductionResource::collection($this->deductionsFor($request)),
             'open_tasks' => 0,
         ];
+    }
+
+    /**
+     * Those of the last closed month and of every month since, for the employee
+     * and holders of `deductions.view`.
+     *
+     * @return Collection<int, Deduction>
+     */
+    private function deductionsFor(Request $request): Collection
+    {
+        /** @var User $viewer */
+        $viewer = $request->user();
+
+        if (! $viewer->is($this->resource) && ! $viewer->checkPermissionTo(Deduction::VIEW)) {
+            return new Collection;
+        }
+
+        return Deduction::query()
+            ->whereBelongsTo($this->resource)
+            ->where('month', '>=', MonthClosing::lastClosed() ?? '')
+            ->with(Deduction::RELATIONS)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
     }
 }

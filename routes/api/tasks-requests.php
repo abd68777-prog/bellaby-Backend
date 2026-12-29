@@ -1,12 +1,13 @@
 <?php
 
+use App\Http\Controllers\Deductions\DeductionController;
 use App\Http\Controllers\NotImplementedController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:clerk')->group(function (): void {
-    Route::get('/deductions', NotImplementedController::class)->middleware('permission:deductions.view');
-    Route::post('/deductions', NotImplementedController::class)->middleware(['permission:deductions.create', 'idempotent']);
-    Route::post('/deductions/{id}/reverse', NotImplementedController::class)->middleware('permission:deductions.create');
+    Route::get('/deductions', [DeductionController::class, 'index'])->middleware('permission:deductions.view');
+    Route::post('/deductions', [DeductionController::class, 'store'])->middleware(['permission:deductions.create', 'idempotent']);
+    Route::post('/deductions/{deduction}/reverse', [DeductionController::class, 'reverse'])->whereNumber('deduction')->middleware('permission:deductions.create');
     Route::get('/department-requests', NotImplementedController::class)->middleware('permission:department_requests.view');
     Route::get('/department-requests/{id}', NotImplementedController::class)->middleware('permission:department_requests.view');
     Route::post('/department-requests/{id}/complete', NotImplementedController::class)->middleware('permission:department_requests.view');

@@ -66,6 +66,7 @@ enum NotificationType: string
     case MonthClosingWaiting = 'month_closing_waiting';
     case EmployeeOfMonthReady = 'employee_of_month_ready';
     case DeductionRecorded = 'deduction_recorded';
+    case DeductionReversed = 'deduction_reversed';
     case SiteMessageNew = 'site_message_new';
     case AppUpdateAvailable = 'app_update_available';
 
@@ -127,6 +128,7 @@ enum NotificationType: string
             self::MonthClosingWaiting => 'إغلاق الشهر ينتظر',
             self::EmployeeOfMonthReady => 'ترشيح موظف الشهر جاهز',
             self::DeductionRecorded => 'سُجّل خصم عليك',
+            self::DeductionReversed => 'عُكس خصم عليك',
             self::SiteMessageNew => 'رسالة جديدة من الموقع',
             self::AppUpdateAvailable => 'إصدار جديد للتطبيق',
         };
@@ -189,7 +191,8 @@ enum NotificationType: string
             self::SecurityEvent => NotificationRefType::SecurityEvent,
             self::MonthClosingWaiting => NotificationRefType::MonthClosing,
             self::EmployeeOfMonthReady => NotificationRefType::MonthWinner,
-            self::DeductionRecorded => NotificationRefType::Deduction,
+            self::DeductionRecorded,
+            self::DeductionReversed => NotificationRefType::Deduction,
             self::SiteMessageNew => NotificationRefType::SiteMessage,
             self::AppUpdateAvailable => null,
         };
@@ -258,7 +261,8 @@ enum NotificationType: string
             self::SecurityEvent => ['I07'],
             self::MonthClosingWaiting => ['E06', 'I12'],
             self::EmployeeOfMonthReady => ['E09'],
-            self::DeductionRecorded => ['G05', 'R29'],
+            self::DeductionRecorded,
+            self::DeductionReversed => ['G05', 'R29'],
             self::SiteMessageNew => ['M11', 'S12'],
             self::AppUpdateAvailable => ['R02'],
         };

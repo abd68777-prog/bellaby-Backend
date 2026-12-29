@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.10.0
+  version: 4.11.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,22 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.11.0 (كانون الأول 2026)
+
+
+    - `GET /deductions`: الأحدث أولًا، وأضيف 422 لفلتر غير صالح.
+
+    - `POST /deductions`: المبلغ أكبر من صفر، والسبب حتى 1000 حرف. حساب وكيل: 422 على `user_id`، وشهر لم يبدأ: 422 `month_in_future` (عُدّل وصف الرمز ليشمل الخصم). الحساب المعطّل مسموح.
+
+    - `POST /deductions/{id}/reverse`: الرد هو القيد المعاكس الجديد، لا الأصلي.
+
+    - `Deduction.investigation_id`: فارغ لمن لا يملك `investigations.view`، ومنهم الموظف نفسه ومدير المحاسبة.
+
+    - `Profile.deductions`: لصاحب الملف ولمن يملك `deductions.view`، وفارغة لغيرهم. تشمل آخر شهر مغلق وكل ما بعده.
+
+    - نوع إشعار جديد: `deduction_reversed` (عُكس خصم عليك).
 
 
     ## تغييرات 4.10.0 (كانون الأول 2026)
@@ -6790,7 +6806,7 @@ paths:
     get:
       tags: [Tasks & Requests]
       summary: الخصومات
-      description: 'الصلاحية: `deductions.view`. `q` يبحث في السبب واسم الموظف.'
+      description: 'الصلاحية: `deductions.view`. الأحدث أولًا. `q` يبحث في السبب واسم الموظف.'
       parameters:
       - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/PerPage'}
@@ -6827,11 +6843,13 @@ paths:
                       items: {$ref: '#/components/schemas/Deduction'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [deductions.view]
     post:
       tags: [Tasks & Requests]
       summary: خصم (المدير التنفيذي وحده)
-      description: 'الصلاحية: `deductions.create`. المصدر TASK يقبل `task_id` (اختيار من مهام الموظف المتأخرة). INVESTIGATION من قرار التحقيق وحده.'
+      description: 'الصلاحية: `deductions.create`. المصدر TASK يقبل `task_id` (اختيار من مهام الموظف المتأخرة). INVESTIGATION من قرار التحقيق وحده.
+        المبلغ أكبر من صفر. حساب وكيل: 422 على `user_id` (المعطّل مسموح). شهر لم يبدأ: 422 `month_in_future`. يصل الموظف إشعار `deduction_recorded`.'
       requestBody:
         required: true
         content:
@@ -6845,7 +6863,7 @@ paths:
                 source:
                   type: string
                   enum: [TASK, ATTENDANCE, OTHER]
-                reason: {type: string}
+                reason: {type: string, maxLength: 1000}
                 task_id: {type: integer, nullable: true}
               required: [user_id, month, amount, source, reason]
       responses:
@@ -6873,7 +6891,8 @@ paths:
       tags: [Tasks & Requests]
       summary: قيد معاكس قبل إغلاق الشهر
       description: 'الصلاحية: `deductions.create`. معكوس مسبقًا أو هو نفسه قيد معاكس: 409 `already_reversed`؛ الشهر مغلق: 409 `month_closed`. القيد المعاكس
-        يحمل المبلغ نفسه موجبًا و`reverses_id`، ويظهر في التقارير بقيمة سالبة.'
+        يحمل المبلغ نفسه موجبًا و`reverses_id`، ويظهر في التقارير بقيمة سالبة. الرد هو القيد المعاكس الجديد،
+        ويصل الموظف إشعار `deduction_reversed`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -9771,7 +9790,7 @@ components:
         deductions:
           type: array
           items: {$ref: '#/components/schemas/Deduction'}
-          description: خصومات الشهر الجاري وآخر شهر مغلق
+          description: خصومات آخر شهر مغلق وكل ما بعده حتى الجاري، الأحدث أولًا. لصاحب الملف ولمن يملك `deductions.view`، وفارغة لغيرهم
         open_tasks: {type: integer}
     ContractInput:
       type: object
@@ -11497,7 +11516,7 @@ components:
           enum: [TASK, ATTENDANCE, INVESTIGATION, OTHER]
         reason: {type: string}
         task_id: {type: integer, nullable: true}
-        investigation_id: {type: integer, nullable: true}
+        investigation_id: {type: integer, nullable: true, description: فارغ لمن لا يملك `investigations.view` ولو كان المصدر INVESTIGATION}
         reverses_id: {type: integer, description: قيد معاكس يشير للأصلي, nullable: true}
         reversed_by_id: {type: integer, nullable: true}
         created_by: {$ref: '#/components/schemas/UserRef'}
@@ -13079,7 +13098,7 @@ components:
         department_request_new, department_request_decided, periodic_report_due, periodic_report_submitted, periodic_report_reviewed, periodic_report_decided,
         plan_revision_requested, plan_revision_decided, leave_requested, leave_decided, leave_cancelled, daily_report_rated, daily_report_rating_due, flag_raised, flag_due_soon,
         investigation_awaiting_decision, dispute_awaiting_decision, dispute_referred, legal_document_expiring, device_change_requested, security_event,
-        month_closing_waiting, employee_of_month_ready, deduction_recorded, site_message_new, app_update_available]
+        month_closing_waiting, employee_of_month_ready, deduction_recorded, deduction_reversed, site_message_new, app_update_available]
       x-enum-labels: {transfer_in_transit: صرف جديد بالطريق إليك, transfer_cancelled: أُلغي صرف كان بالطريق إليك, transfer_receipt_rejected: رُفض تأكيد
           استلام لصرف ملغى, transfer_unconfirmed: صرف لم يُؤكَّد بعد المهلة, sample_request_new: طلب عينات جديد, sample_request_dispatched: صُرف طلب العينات,
         sample_request_rejected: رُفض طلب العينات, withdraw_requested: طلب سحب منك, withdraw_cancelled: أُلغي طلب السحب, stock_count_assigned: جرد مسند
@@ -13095,7 +13114,7 @@ components:
           يومية تقترب مهلة تقييمها, flag_raised: علامة جديدة, flag_due_soon: علامة تقترب مهلتها, investigation_awaiting_decision: ملف تحقيق بانتظار قرارك,
         dispute_awaiting_decision: نزاع بانتظار قرارك, dispute_referred: دين محال للقانوني, legal_document_expiring: وثيقة قانونية قريبة الانتهاء, device_change_requested: طلب
           تغيير جهاز, security_event: محاولة دخول غير مصرّحة, month_closing_waiting: إغلاق الشهر ينتظر, employee_of_month_ready: ترشيح موظف الشهر جاهز,
-        deduction_recorded: سُجّل خصم عليك, site_message_new: رسالة جديدة من الموقع, app_update_available: إصدار جديد للتطبيق}
+        deduction_recorded: سُجّل خصم عليك, deduction_reversed: عُكس خصم عليك, site_message_new: رسالة جديدة من الموقع, app_update_available: إصدار جديد للتطبيق}
       x-targets:
         transfer_in_transit: {ref_type: transfer, screens: A03 · R21}
         transfer_cancelled: {ref_type: transfer, screens: A03 · R21}
@@ -13152,6 +13171,7 @@ components:
         month_closing_waiting: {ref_type: month_closing, screens: E06 · I12}
         employee_of_month_ready: {ref_type: month_winner, screens: E09}
         deduction_recorded: {ref_type: deduction, screens: G05 · R29}
+        deduction_reversed: {ref_type: deduction, screens: G05 · R29}
         site_message_new: {ref_type: site_message, screens: M11 · S12}
         app_update_available: {ref_type: null, screens: R02}
       description: نوع الإشعار يحدد الأيقونة والوجهة. `x-targets` يربط كل نوع بـ ref_type وشاشته (الوجهة بحسب دور المستلم حين تُذكر أكثر من شاشة).
@@ -13197,7 +13217,7 @@ components:
           نفسه, item_inactive: سعر لصنف معطّل, price_already_started: إلغاء فترة سعر بدأت, role_platform_mismatch: نوع الحساب لا يطابق منصة الدور, email_taken: البريد
           مستعمل, phone_taken: الهاتف مستعمل, already_handled: المحاولة عولجت مسبقًا, already_lifted: الحظر مرفوع مسبقًا, block_duplicate: حظر ساري للقيمة
           نفسها, already_expired: الوثيقة منتهية فعلًا, submission_empty: تسليم مهمة بلا ملاحظة ولا مرفق, revision_pending: يوجد تعديل خطة معلّق, leave_overlap: تداخل
-          مع إجازة معلّقة أو معتمدة, month_in_future: تقرير لشهر لم يبدأ, transfer_cancelled: تأكيد استلام لصرف ملغى (REJECTED), transfer_already_received: 'الصرف
+          مع إجازة معلّقة أو معتمدة, month_in_future: تقرير أو خصم لشهر لم يبدأ, transfer_cancelled: تأكيد استلام لصرف ملغى (REJECTED), transfer_already_received: 'الصرف
           مستلم من قبل (DUPLICATE: نجاح)', withdraw_cancelled: تسليم لطلب سحب ملغى, withdraw_quantity_exceeds: كمية تسليم السحب أكبر من المطلوب, report_session_not_found: تقرير
           لجلسة غير موجودة}
       x-http: {unauthenticated: '401', forbidden: '403', not_found: '404', validation_failed: '422', too_many_requests: '429', phone_not_registered: '404',
