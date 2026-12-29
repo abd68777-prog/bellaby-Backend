@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Customer;
 use App\Support\Money;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -39,8 +40,7 @@ class CustomerResource extends JsonResource
                 'id' => $point->id,
                 'name' => $point->name,
                 'type' => new ListEntryResource($point->type),
-                // Visits have no tables yet (BE-34).
-                'last_visit_at' => null,
+                'last_visit_at' => $point->last_visit_at === null ? null : CarbonImmutable::parse($point->last_visit_at)->toIso8601ZuluString(),
             ],
             'last_delivery_at' => $this->last_delivery_at?->toIso8601ZuluString(),
         ];

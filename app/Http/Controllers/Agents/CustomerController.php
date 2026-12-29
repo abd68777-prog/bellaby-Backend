@@ -15,8 +15,10 @@ use App\Models\Customer;
 use App\Models\User;
 use App\Models\VisitPoint;
 use App\Support\ArabicName;
+use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -30,7 +32,7 @@ class CustomerController extends Controller
 
     public function index(ListCustomersRequest $request, #[CurrentUser] User $viewer): AnonymousResourceCollection
     {
-        $customers = $request->applyFilters(Customer::query()->visibleTo($viewer))->with(Customer::RELATIONS)->withSum(self::UNPAID, 'estimated_value');
+        $customers = $request->applyFilters(Customer::query()->visibleTo($viewer))->with(Customer::RELATIONS)->with($this->lastVisit())->withSum(self::UNPAID, 'estimated_value');
 
         return CustomerResource::collection($request->paginate($customers));
     }
@@ -93,8 +95,18 @@ class CustomerController extends Controller
         return new JsonResponse(['data' => $suggestions->values()]);
     }
 
+    /**
+     * When the linked point was last visited, rejected visits aside.
+     *
+     * @return array<string, Closure>
+     */
+    private function lastVisit(): array
+    {
+        return ['visitPoint' => fn (Relation $point) => $point->addSelect(['visit_points.*', 'last_visit_at' => VisitPoint::lastVisitAt()])];
+    }
+
     private function loaded(Customer $customer): Customer
     {
-        return $customer->load(Customer::RELATIONS)->loadSum(self::UNPAID, 'estimated_value');
+        return $customer->load(Customer::RELATIONS)->load($this->lastVisit())->loadSum(self::UNPAID, 'estimated_value');
     }
 }
