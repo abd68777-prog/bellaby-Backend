@@ -17,7 +17,8 @@ class HolidayFactory extends Factory
     public function definition(): array
     {
         return [
-            'date' => fake()->unique()->dateTimeBetween('+1 day', '+1 year')->format('Y-m-d'),
+            // Unique by its day: two moments of the same one would clash.
+            'date' => now()->addDays(fake()->unique()->numberBetween(1, 365))->format('Y-m-d'),
             'name' => fake()->words(2, true),
             'created_by' => User::factory(),
         ];
