@@ -129,6 +129,14 @@ final readonly class BusinessCalendar
     }
 
     /**
+     * Whether a business date (Y-m-d) is off: a Friday or an official holiday.
+     */
+    public function isDayOff(string $date): bool
+    {
+        return ! $this->isWorkDay(CarbonImmutable::parse($date));
+    }
+
+    /**
      * Fridays and the official holidays are off.
      */
     private function isWorkDay(CarbonImmutable $localDay): bool

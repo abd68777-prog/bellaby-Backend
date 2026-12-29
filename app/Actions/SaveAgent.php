@@ -57,6 +57,11 @@ final readonly class SaveAgent
                 });
             }
 
+            // The app's sync shows an agent's governorates, and looks at this time.
+            if ($moves) {
+                Agent::query()->whereKey($agent->id)->update(['updated_at' => now()]);
+            }
+
             return $agent;
         });
     }

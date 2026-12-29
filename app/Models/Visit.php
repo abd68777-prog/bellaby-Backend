@@ -17,6 +17,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $rep_id
  * @property int $visit_point_id
+ * @property ?string $client_uuid
+ * @property ?int $attendance_session_id
+ * @property ?bool $met
+ * @property ?int $purpose_id
+ * @property ?int $outcome_id
+ * @property ?int $not_met_reason_id
+ * @property ?string $follow_up_date Business date, Y-m-d.
  * @property CarbonImmutable $started_at
  * @property ?CarbonImmutable $ended_at
  * @property ?string $next_action
@@ -25,8 +32,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?CarbonImmutable $decided_at
  * @property ?string $decision_reason
  * @property User $rep
+ * @property VisitPoint $visitPoint
+ * @property ?ListEntry $purpose
+ * @property ?ListEntry $outcome
+ * @property ?ListEntry $notMetReason
  */
-#[Fillable(['client_uuid', 'rep_id', 'visit_point_id', 'started_at', 'ended_at', 'next_action', 'verification_status', 'decided_by', 'decided_at', 'decision_reason'])]
+#[Fillable(['client_uuid', 'rep_id', 'visit_point_id', 'started_at', 'ended_at', 'next_action', 'verification_status', 'decided_by', 'decided_at', 'decision_reason', 'attendance_session_id', 'met', 'purpose_id', 'outcome_id', 'not_met_reason_id', 'follow_up_date'])]
 class Visit extends Model
 {
     /** @use HasFactory<VisitFactory> */
@@ -54,6 +65,38 @@ class Visit extends Model
     }
 
     /**
+     * @return BelongsTo<VisitPoint, $this>
+     */
+    public function visitPoint(): BelongsTo
+    {
+        return $this->belongsTo(VisitPoint::class);
+    }
+
+    /**
+     * @return BelongsTo<ListEntry, $this>
+     */
+    public function purpose(): BelongsTo
+    {
+        return $this->belongsTo(ListEntry::class, 'purpose_id');
+    }
+
+    /**
+     * @return BelongsTo<ListEntry, $this>
+     */
+    public function outcome(): BelongsTo
+    {
+        return $this->belongsTo(ListEntry::class, 'outcome_id');
+    }
+
+    /**
+     * @return BelongsTo<ListEntry, $this>
+     */
+    public function notMetReason(): BelongsTo
+    {
+        return $this->belongsTo(ListEntry::class, 'not_met_reason_id');
+    }
+
+    /**
      * @return array<string, mixed>
      */
     protected function casts(): array
@@ -63,6 +106,7 @@ class Visit extends Model
             'ended_at' => 'datetime',
             'verification_status' => VisitVerification::class,
             'decided_at' => 'datetime',
+            'met' => 'boolean',
         ];
     }
 }

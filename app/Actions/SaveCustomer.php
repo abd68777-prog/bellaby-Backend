@@ -76,7 +76,13 @@ final readonly class SaveCustomer
                 $this->ensureNameIsFree($changed);
             }
 
+            $formerPointId = $customer->visit_point_id;
             $customer->audited(AuditAction::CustomerUpdate, fn () => $customer->update($columns));
+
+            // The app's sync sends a point again when it is touched: this one lost its customer.
+            if ($formerPointId !== null && $formerPointId !== $customer->visit_point_id) {
+                VisitPoint::query()->whereKey($formerPointId)->update(['updated_at' => now()]);
+            }
 
             return $customer;
         });

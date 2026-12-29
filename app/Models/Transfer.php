@@ -62,6 +62,17 @@ class Transfer extends Model
     }
 
     /**
+     * Those on their way to a representative's bag.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeAwaitingReceiptBy(Builder $query, User $rep): void
+    {
+        $query->whereIn('transfers.to_location_id', Location::query()->select('id')->where('user_id', $rep->id))
+            ->where('transfers.status', TransferStatus::InTransit);
+    }
+
+    /**
      * Those sent to a place the viewer sees.
      *
      * @param  Builder<self>  $query

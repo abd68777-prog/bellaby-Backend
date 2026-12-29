@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\GeoTreeResource;
 use App\Http\Resources\ListEntryResource;
 use App\Models\ListEntry;
+use App\Support\EnumLabels;
 use App\Support\MarketIntelFields;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -39,25 +40,9 @@ class LookupController extends Controller
                 fn (RatingScale $rating): array => ['value' => (int) $rating->value, 'label' => $rating->label()],
                 RatingScale::cases(),
             ),
-            'enum_labels' => $this->enumLabels(),
+            'enum_labels' => EnumLabels::all(),
             'market_intel_fields' => MarketIntelFields::all(),
             'list_keys' => ListKey::options(),
         ]]);
-    }
-
-    /**
-     * @return array<string, list<array{value: string, label: string}>>
-     */
-    private function enumLabels(): array
-    {
-        $enums = [];
-
-        foreach (config()->array('enum_labels') as $name => $labels) {
-            foreach ($labels as $value => $label) {
-                $enums[$name][] = ['value' => (string) $value, 'label' => $label];
-            }
-        }
-
-        return $enums;
     }
 }

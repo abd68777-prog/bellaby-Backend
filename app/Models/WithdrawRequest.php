@@ -63,6 +63,16 @@ class WithdrawRequest extends Model
     }
 
     /**
+     * Those a representative has yet to hand over.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeAwaitingHandoverBy(Builder $query, User $rep): void
+    {
+        $query->where('withdraw_requests.rep_id', $rep->id)->where('withdraw_requests.status', WithdrawStatus::Requested);
+    }
+
+    /**
      * A representative sees their own; a web user those of the representatives
      * whose stock they see.
      *

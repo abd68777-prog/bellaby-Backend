@@ -37,6 +37,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property ?Department $department
  * @property bool $is_department_head
  * @property ?int $manager_id
+ * @property ?CarbonImmutable $scope_changed_at When the governorates last changed.
  * @property ?string $photo_upload_id
  * @property ?CarbonImmutable $last_login_at
  * @property ?CarbonImmutable $deactivated_at
@@ -326,6 +327,7 @@ class User extends Authenticatable
             'department' => Department::class,
             'is_department_head' => 'boolean',
             'last_login_at' => 'immutable_datetime',
+            'scope_changed_at' => 'immutable_datetime',
             'deactivated_at' => 'immutable_datetime',
         ];
     }

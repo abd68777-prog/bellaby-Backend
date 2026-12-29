@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\CloseSource;
+use App\Enums\DayStatus;
+use Carbon\CarbonImmutable;
+use Database\Factories\AttendanceSessionFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+/**
+ * One day of a representative's work, from its start to its end.
+ *
+ * @property int $id
+ * @property string $client_uuid
+ * @property int $rep_id
+ * @property string $work_date Business date, Y-m-d.
+ * @property int $planned_visits
+ * @property CarbonImmutable $started_at
+ * @property float $start_lat
+ * @property float $start_lng
+ * @property float $start_accuracy_m
+ * @property bool $start_is_mock
+ * @property ?CarbonImmutable $ended_at
+ * @property ?float $end_lat
+ * @property ?float $end_lng
+ * @property ?float $end_accuracy_m
+ * @property ?bool $end_is_mock
+ * @property ?CloseSource $close_source
+ * @property bool $is_holiday
+ * @property User $rep
+ * @property ?DailyReport $report
+ */
+#[Fillable(['client_uuid', 'rep_id', 'work_date', 'planned_visits', 'started_at', 'start_lat', 'start_lng', 'start_accuracy_m', 'start_is_mock', 'ended_at', 'end_lat', 'end_lng', 'end_accuracy_m', 'end_is_mock', 'close_source', 'is_holiday'])]
+class AttendanceSession extends Model
+{
+    /** @use HasFactory<AttendanceSessionFactory> */
+    use HasFactory;
+
+    /**
+     * What `App\Http\Resources\AttendanceSessionResource` reads.
+     */
+    public const array RELATIONS = ['rep', 'report'];
+
+    /** @var array<string, mixed> */
+    protected $attributes = ['start_is_mock' => false, 'is_holiday' => false];
+
+    /**
+     * Null while the day is open.
+     */
+    public function durationMinutes(): ?int
+    {
+        return $this->ended_at === null ? null : (int) $this->started_at->diffInMinutes($this->ended_at);
+    }
+
+    public function isFullDay(int $workdayHours): ?bool
+    {
+        $minutes = $this->durationMinutes();
+
+        return $minutes === null ? null : $minutes >= $workdayHours * 60;
+    }
+
+    public function dayStatus(int $workdayHours): DayStatus
+    {
+        return match (true) {
+            $this->ended_at === null => DayStatus::Open,
+            $this->is_holiday => DayStatus::Holiday,
+            $this->close_source === CloseSource::Auto => DayStatus::AutoClosed,
+            $this->isFullDay($workdayHours) === true => DayStatus::FullDay,
+            default => DayStatus::ShortDay,
+        };
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function rep(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rep_id');
+    }
+
+    /**
+     * @return HasOne<DailyReport, $this>
+     */
+    public function report(): HasOne
+    {
+        return $this->hasOne(DailyReport::class);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function casts(): array
+    {
+        return [
+            'planned_visits' => 'integer',
+            'started_at' => 'immutable_datetime',
+            'start_lat' => 'float',
+            'start_lng' => 'float',
+            'start_accuracy_m' => 'float',
+            'start_is_mock' => 'boolean',
+            'ended_at' => 'immutable_datetime',
+            'end_lat' => 'float',
+            'end_lng' => 'float',
+            'end_accuracy_m' => 'float',
+            'end_is_mock' => 'boolean',
+            'close_source' => CloseSource::class,
+            'is_holiday' => 'boolean',
+        ];
+    }
+}

@@ -18,7 +18,7 @@ final class StrictContract
      * Any route may answer with these, so the contract names them only here and
      * there. It has no code for a 503: ApiExceptionRenderer calls it `server_error`.
      */
-    private const array CODES_OF_EVERY_ROUTE = [429 => 'too_many_requests', 503 => 'server_error'];
+    private const array CODES_OF_EVERY_ROUTE = [426 => 'app_update_required', 429 => 'too_many_requests', 503 => 'server_error'];
 
     private const array METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 

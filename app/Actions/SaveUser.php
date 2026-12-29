@@ -88,7 +88,12 @@ final readonly class SaveUser
         }
 
         if (isset($input['governorate_ids'])) {
-            $user->governorates()->sync($input['governorate_ids']);
+            $changes = $user->governorates()->sync($input['governorate_ids']);
+
+            // Past the model: saving it again would forget what this save changed.
+            if ($changes['attached'] !== [] || $changes['detached'] !== []) {
+                User::query()->whereKey($user->id)->update(['scope_changed_at' => now()]);
+            }
         }
     }
 

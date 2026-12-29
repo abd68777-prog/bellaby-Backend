@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.2.0
+  version: 4.3.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -34,6 +34,20 @@ info:
     - حد الطلبات: 120 في الدقيقة لكل مستخدم (ولكل IP قبل الدخول، وقابل للضبط)، وبعدها 429 `too_many_requests` مع `Retry-After`.
 
     - CORS يكشف للمتصفح `Retry-After` و`Content-Disposition`.
+
+    - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
+    على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
+    الدخول لا تُرفض.
+
+
+    ## تغييرات 4.3.0 (كانون الأول 2026)
+
+
+    - الترويسة `X-App-Version` وقاعدة 426 أعلاه.
+
+    - `GET /mobile/sync/pull`: معنى السحب الكامل والتزايدي موصوف في `SyncPullResponse`، و422 على `since` غير صالح.
+
+    - `PUT /mobile/push-token`: الرمز رمز Expo Push، وحتى 255 محرفًا.
 
 
     ## تغييرات 4.2.0 (كانون الأول 2026)
@@ -8605,7 +8619,7 @@ paths:
       description: 'يُستدعى بلا مصادقة عند فتح التطبيق، وبعد أي 426. `app_version` بصيغة `MAJOR.MINOR.PATCH` (مثل `1.2.0`)، والمقارنة رقمية لكل خانة على
         الخادم (`1.10.0` أكبر من `1.9.0`). `force_update = true` حين يكون `app_version` أقل من `min_supported_version`، والقرار للخادم دائمًا ولا يقارن
         التطبيق بنفسه. **`apk_url` غير null كلما كان `force_update = true`** (يرفض `PUT /settings/app-version` حدًّا أدنى بلا رابط). كل الطلبات من إصدار
-        قديم ترجع 426 `app_update_required` **عدا /mobile/sync/push و/uploads** وهذا المسار. رقم بصيغة غير صحيحة: 422.'
+        قديم بتوكن المندوب ترجع 426 `app_update_required` **عدا /mobile/sync/push و/uploads** وهذا المسار (انظر القواعد العامة). رقم بصيغة غير صحيحة: 422.'
       security: []
       parameters:
       - name: app_version
@@ -8642,6 +8656,7 @@ paths:
       - name: since
         in: query
         schema: {type: string, format: date-time}
+        description: '`server_time` من آخر سحب ناجح. بدونه يُرسل كل شيء.'
       responses:
         '200':
           description: OK
@@ -8650,6 +8665,7 @@ paths:
               schema: {$ref: '#/components/schemas/SyncPullResponse'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
         '426': {$ref: '#/components/responses/AppUpdateRequired'}
       x-permissions: []
       description: لأي مستخدم مسجّل (النطاق على الخادم).
@@ -8759,7 +8775,8 @@ paths:
             schema:
               type: object
               properties:
-                token: {type: string}
+                token: {type: string, maxLength: 255, description: 'رمز Expo Push (`ExponentPushToken[...]`)، لأن الخادم يرسل الإشعارات عبر Expo. يُزال
+                    من أي جهاز آخر يحمله.'}
                 platform:
                   type: string
                   enum: [android]
@@ -12523,6 +12540,9 @@ components:
           nullable: true
     SyncPullResponse:
       type: object
+      description: '`full = true` (بلا `since`، أو تغيّرت محافظات المندوب بعده): يستبدل التطبيق كل ما عنده. `full = false`: `data.visit_points` وحدها جزئية،
+        وفيها كل جهة تغيّرت هي أو ما يظهر معها (زياراتها، وعميلها ووكيله، وأسماء نوعها واختصاصها ومحافظتها) فتُضاف أو تُحدَّث؛ وكل القوائم الأخرى كاملة وتحل محل السابقة. `deleted` أرقام ما يُزال من الجهاز. قد يعيد الخادم
+        سجلًا سبق إرساله.'
       properties:
         server_time: {type: string, format: date-time}
         full: {type: boolean}
