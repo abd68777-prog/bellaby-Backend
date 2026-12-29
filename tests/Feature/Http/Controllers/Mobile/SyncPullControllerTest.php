@@ -14,6 +14,8 @@ use App\Enums\WithdrawStatus;
 use App\Models\AttendanceSession;
 use App\Models\Batch;
 use App\Models\Customer;
+use App\Models\DailyReport;
+use App\Models\DailyReportNote;
 use App\Models\Governorate;
 use App\Models\Holiday;
 use App\Models\Leave;
@@ -120,6 +122,21 @@ class SyncPullControllerTest extends MobileTestCase
             ->assertJsonPath('data.my_visits.1.purpose.name', 'تعريف')
             ->assertJsonPath('data.job_description', 'زيارة الأطباء')
             ->assertJsonPath('deleted', ['visit_points' => [], 'items' => [], 'transfers' => [], 'withdraw_requests' => [], 'tasks' => []]);
+    }
+
+    public function test_the_latest_daily_reports_come_with_their_notes(): void
+    {
+        $session = AttendanceSession::factory()->closed()->create(['rep_id' => $this->rep->id]);
+        $report = DailyReport::factory()->create(['attendance_session_id' => $session->id]);
+        DailyReportNote::factory()->create(['daily_report_id' => $report->id, 'user_id' => $this->rep->id, 'text' => 'تمام']);
+        DailyReport::factory()->create();
+
+        // Whole every time, whatever changed since the last pull.
+        $this->withoutContractFields('data.visit_points.*.reps', 'data.daily_reports.*.visits')
+            ->getJson(self::URL.'?since='.now()->addHour()->toIso8601ZuluString())
+            ->assertOk()
+            ->assertJsonPath('data.daily_reports.*.client_uuid', [$report->client_uuid])
+            ->assertJsonPath('data.daily_reports.0.notes.0.text', 'تمام');
     }
 
     public function test_nothing_of_another_representative_or_governorate_is_sent(): void

@@ -7,6 +7,7 @@ use Database\Factories\GovernorateFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Never deleted or deactivated.
@@ -22,6 +23,14 @@ class Governorate extends Model
 
     /** @use HasFactory<GovernorateFactory> */
     use HasFactory;
+
+    /**
+     * @return BelongsTo<Region, $this>
+     */
+    public function region(): BelongsTo
+    {
+        return $this->belongsTo(Region::class);
+    }
 
     /**
      * @return array<string, mixed>

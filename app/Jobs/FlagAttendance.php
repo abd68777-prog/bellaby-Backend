@@ -8,7 +8,6 @@ use App\Enums\CloseSource;
 use App\Enums\DayStatus;
 use App\Enums\FlagRefType;
 use App\Enums\FlagType;
-use App\Enums\LeaveStatus;
 use App\Enums\SettingGroup;
 use App\Enums\UserType;
 use App\Models\AttendanceSession;
@@ -47,11 +46,7 @@ class FlagAttendance implements ShouldQueue
                 ->whereNull('deactivated_at')
                 // An account made during a day did not miss it.
                 ->where('created_at', '<', $calendar->startOfDay($date))
-                ->whereNotIn('id', Leave::query()
-                    ->where('status', LeaveStatus::Approved)
-                    ->where('from_date', '<=', $date)
-                    ->where('to_date', '>=', $date)
-                    ->select('user_id'))
+                ->whereNotIn('id', Leave::query()->approvedOn($date)->select('user_id'))
                 // One whose phone is sending right now waits for the next run:
                 // the day may be on its way.
                 // Nothing is returned: `false` would end the walk at that one.

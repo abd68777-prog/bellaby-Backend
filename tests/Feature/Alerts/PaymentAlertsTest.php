@@ -46,9 +46,8 @@ class PaymentAlertsTest extends TestCase
 
     public function test_the_payment_alerts_run_daily(): void
     {
-        $this->assertSame(
-            [PaymentDueSoonAlert::class, PaymentDueTodayAlert::class, PaymentOverdueAlert::class],
-            config()->array('alerts.daily'),
-        );
+        $alerts = [PaymentDueSoonAlert::class, PaymentDueTodayAlert::class, PaymentOverdueAlert::class];
+
+        $this->assertSame($alerts, array_values(array_intersect(config()->array('alerts.daily'), $alerts)));
     }
 }

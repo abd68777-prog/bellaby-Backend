@@ -10,6 +10,7 @@ use App\Enums\SystemRole;
 use App\Models\Concerns\Auditable;
 use Carbon\CarbonImmutable;
 use Database\Factories\LeaveFactory;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -96,6 +97,19 @@ class Leave extends Model
                 $any->orWhereNotIn('leaves.approver_id', $ableToDecide());
             }
         });
+    }
+
+    /**
+     * Those that excuse the employee from a day.
+     *
+     * @param  Builder<self>  $query
+     * @param  string|Expression  $day  A date, or a column that holds one.
+     */
+    public function scopeApprovedOn(Builder $query, string|Expression $day): void
+    {
+        $query->where('leaves.status', LeaveStatus::Approved)
+            ->where('leaves.from_date', '<=', $day)
+            ->where('leaves.to_date', '>=', $day);
     }
 
     /**

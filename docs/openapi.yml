@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.6.0
+  version: 4.7.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,22 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.7.0 (كانون الأول 2026)
+
+
+    - `AttendanceSession.id`: صار nullable، لأن صف الغياب بلا جلسة.
+
+    - `GET /attendance-sessions`: قواعد صفوف الغياب مكتوبة في وصف المسار، و`status` فيه `ABSENT` يضيفها من غير `view`.
+
+    - `GET /attendance-sessions` و`GET /daily-reports`: أضيف 422 لفلتر غير صالح.
+
+    - `DailyReport`: تعريف `summary` و`basics` و`on_time`.
+
+    - `POST /daily-reports/{id}/rating`: `comment` بـ `maxLength: 1000`، ويقبل `null`.
+
+    - إشعار `daily_report_rating_due`: يوميًا الساعة 8 بتوقيت دمشق، مرة لكل تقرير تنتهي مهلة تقييمه خلال 24 ساعة، أو انتهت خلال الـ 24 الماضية ولم يُعلن.
 
 
     ## تغييرات 4.6.0 (كانون الأول 2026)
@@ -5621,8 +5637,9 @@ paths:
                       items: {$ref: '#/components/schemas/AttendanceSession'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `attendance.view`. الترقيم على الصفوف (جلسات وغيابات). الفترة على `work_date`. الصف يحمل `row_type`. الترتيب الافتراضي `-work_date`
-        ثم اسم المندوب. الخصم قرار يدوي للمدير التنفيذي لا آلي.'
+        ثم اسم المندوب. الخصم قرار يدوي للمدير التنفيذي لا آلي. صفوف الغياب تأتي مع `view=with_absences` أو `status` فيه `ABSENT`: أيام العمل التي انقضت (لا اليوم الحالي)، لمندوب كان له حساب حين بدأ اليوم ولم يُعطَّل قبل انتهائه، بلا جلسة ولا إجازة معتمدة. ومعها يبدأ `from` الافتراضي من أول شهر `to` أو الشهر الحالي. لا غياب مع `close_source`، ولا مع `status` ليس فيه `ABSENT`. و`governorate_id` من محافظات المندوب.'
       x-permissions: [attendance.view]
   /daily-reports:
     get:
@@ -5656,6 +5673,7 @@ paths:
                       items: {$ref: '#/components/schemas/DailyReport'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `daily_reports.view` أو `daily_reports.rate`. النطاق: السوبرفايزر مندوبو محافظاته، ومدير المكتب العلمي كل المندوبين للقراءة.
         `sort`: `rating_due` (الافتراضي للسوبرفايزر: غير المقيَّم أولًا بأقرب `rating_due_at`) أو `-work_date`.'
       x-permissions: [daily_reports.view, daily_reports.rate]
@@ -5697,7 +5715,7 @@ paths:
               type: object
               properties:
                 score: {$ref: '#/components/schemas/RatingScale'}
-                comment: {type: string}
+                comment: {type: string, maxLength: 1000, nullable: true}
               required: [score]
       responses:
         '200':
@@ -11061,7 +11079,7 @@ components:
     AttendanceSession:
       type: object
       properties:
-        id: {type: integer}
+        id: {type: integer, nullable: true, description: null في صف الغياب}
         client_uuid: {type: string, format: uuid}
         rep: {$ref: '#/components/schemas/UserRef'}
         work_date: {type: string, format: date, description: بتوقيت دمشق}
@@ -11110,6 +11128,7 @@ components:
             governorate: {type: string}
             region: {type: string}
             planned_visits: {type: integer}
+          description: محافظات جهات زيارات اليوم ومناطقها (مفصولة بـ «، »)، وبلا زيارات محافظات المندوب
         summary:
           type: object
           properties:
@@ -11126,13 +11145,13 @@ components:
             samples_distributed: {type: integer}
             promo_distributed: {type: integer}
             sales_opportunities: {type: integer}
-          description: تُحسب من زيارات اليوم ولا تُخزَّن مكررة
+          description: 'تُحسب من زيارات جلسة التقرير ولا تُخزَّن مكررة. الزيارة المرفوضة قبل وصول التقرير لا تُحسب، والمرفوضة بعده تبقى. الموزَّع من زيارات منتهية غير AUTO_SERVER. sales_opportunities: زيارات باهتمام HIGH أو MEDIUM'
         top_result: {type: string}
         top_problem: {type: string}
         next_day_plan: {type: string}
         submitted_at_device: {type: string, format: date-time}
         received_at: {type: string, format: date-time}
-        on_time: {type: boolean, description: أُرسل قبل منتصف ليل يوم العمل نفسه بتوقيت دمشق (بوقت الجهاز ما لم تُرفع CLOCK_SKEW)}
+        on_time: {type: boolean, description: أُرسل قبل منتصف ليل يوم العمل نفسه بتوقيت دمشق، بوقت الجهاز بعد طرح انحراف ساعته إن رُفعت CLOCK_SKEW}
         rating:
           type: object
           properties:

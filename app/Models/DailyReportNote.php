@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $user_id
  * @property string $text
  * @property CarbonImmutable $created_at
+ * @property User $author
  */
 #[Fillable(['client_uuid', 'daily_report_id', 'user_id', 'text'])]
 class DailyReportNote extends Model
@@ -33,6 +34,14 @@ class DailyReportNote extends Model
     public function report(): BelongsTo
     {
         return $this->belongsTo(DailyReport::class, 'daily_report_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function author(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     /**

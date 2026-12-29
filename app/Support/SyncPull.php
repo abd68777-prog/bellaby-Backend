@@ -8,6 +8,7 @@ use App\Enums\SettingGroup;
 use App\Enums\TransferStatus;
 use App\Enums\VisitPointStatus;
 use App\Enums\WithdrawStatus;
+use App\Http\Resources\DailyReportResource;
 use App\Http\Resources\HolidayResource;
 use App\Http\Resources\ItemRefResource;
 use App\Http\Resources\LeaveResource;
@@ -19,6 +20,7 @@ use App\Http\Resources\VisitPointResource;
 use App\Http\Resources\WithdrawRequestResource;
 use App\Models\Batch;
 use App\Models\Customer;
+use App\Models\DailyReport;
 use App\Models\Holiday;
 use App\Models\Item;
 use App\Models\Leave;
@@ -53,6 +55,8 @@ final readonly class SyncPull
     private const int OVERLAP_SECONDS = 5;
 
     private const int MY_VISITS_DAYS = 90;
+
+    private const int DAILY_REPORTS = 30;
 
     public function __construct(
         private BusinessCalendar $calendar,
@@ -113,8 +117,7 @@ final readonly class SyncPull
                 'today_session' => $day['today_session'],
                 'day_state' => $day['day_state'],
                 'unreported_session' => $day['unreported_session'],
-                // The reports are read by their own screens first (BE-35).
-                'daily_reports' => [],
+                'daily_reports' => $this->dailyReports($rep),
                 'my_visits' => $this->myVisits($rep),
                 'follow_ups' => $followUps
                     ->map(fn (Visit $visit): array => [
@@ -250,6 +253,23 @@ final readonly class SyncPull
             ->orderBy('follow_up_date')
             ->orderBy('id')
             ->get();
+    }
+
+    /**
+     * The latest ones, whole every time, so that their rating and notes are
+     * read without a connection.
+     */
+    private function dailyReports(User $rep): AnonymousResourceCollection
+    {
+        return DailyReportResource::collection(DailyReport::query()
+            ->join('attendance_sessions', 'attendance_sessions.id', '=', 'daily_reports.attendance_session_id')
+            ->select('daily_reports.*')
+            ->where('attendance_sessions.rep_id', $rep->id)
+            ->with(DailyReport::RELATIONS)
+            ->orderByDesc('attendance_sessions.work_date')
+            ->orderByDesc('daily_reports.id')
+            ->limit(self::DAILY_REPORTS)
+            ->get());
     }
 
     /**

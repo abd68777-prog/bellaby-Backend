@@ -21,7 +21,7 @@ class AttendanceSessionResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $workdayHours = (int) Setting::valuesOf(SettingGroup::General)['workday_hours'];
+        $workdayHours = self::workdayHours($request);
 
         return [
             'id' => $this->id,
@@ -42,6 +42,18 @@ class AttendanceSessionResource extends JsonResource
             'day_status' => $this->dayStatus($workdayHours),
             'report_submitted' => $this->report !== null,
         ];
+    }
+
+    /**
+     * Read once for the whole request, however many days it answers with.
+     */
+    private static function workdayHours(Request $request): int
+    {
+        if (! $request->attributes->has('workday_hours')) {
+            $request->attributes->set('workday_hours', (int) Setting::valuesOf(SettingGroup::General)['workday_hours']);
+        }
+
+        return $request->attributes->getInt('workday_hours');
     }
 
     /**
