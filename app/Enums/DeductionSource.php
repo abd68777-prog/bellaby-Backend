@@ -11,4 +11,14 @@ enum DeductionSource: string
     case Attendance = 'ATTENDANCE';
     case Investigation = 'INVESTIGATION';
     case Other = 'OTHER';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Task => 'مهمة',
+            self::Attendance => 'دوام',
+            self::Investigation => 'تحقيق',
+            self::Other => 'أخرى',
+        };
+    }
 }

@@ -16,6 +16,13 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final readonly class Receivables
 {
+    /**
+     * An open end of a period reaches as far as the column does.
+     */
+    public const string FIRST_DAY = '1000-01-01';
+
+    public const string LAST_DAY = '9999-12-31';
+
     public function __construct(private BusinessCalendar $calendar) {}
 
     /**

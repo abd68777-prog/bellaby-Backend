@@ -2,8 +2,9 @@
 
 namespace App\Http\Requests\Deliveries;
 
+use App\Http\Requests\Concerns\ReadsPeriod;
 use App\Support\BusinessCalendar;
-use Carbon\CarbonImmutable;
+use App\Support\Receivables;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -12,6 +13,8 @@ use Illuminate\Validation\Rule;
  */
 class ListReceivablesRequest extends FormRequest
 {
+    use ReadsPeriod;
+
     /**
      * @return array<string, list<mixed>>
      */
@@ -31,15 +34,8 @@ class ListReceivablesRequest extends FormRequest
      */
     public function period(): array
     {
-        $calendar = app(BusinessCalendar::class);
+        [$from, $to] = $this->periodOr($this->string('month')->toString() ?: app(BusinessCalendar::class)->currentMonth());
 
-        if (! $this->filled('from') && ! $this->filled('to')) {
-            $first = CarbonImmutable::parse(($this->string('month')->toString() ?: $calendar->currentMonth()).'-01');
-
-            return [$first->toDateString(), $first->endOfMonth()->toDateString()];
-        }
-
-        // An open end reaches as far as the column does.
-        return [$this->string('from')->toString() ?: '1000-01-01', $this->string('to')->toString() ?: '9999-12-31'];
+        return [$from ?? Receivables::FIRST_DAY, $to ?? Receivables::LAST_DAY];
     }
 }

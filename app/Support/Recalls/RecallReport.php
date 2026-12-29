@@ -4,12 +4,11 @@ namespace App\Support\Recalls;
 
 use App\Models\Batch;
 use App\Support\BusinessCalendar;
+use App\Support\PdfDocument;
+use App\Support\RowsSheet;
 use Illuminate\Container\Attributes\Config;
-use Illuminate\Support\Facades\File;
 use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
-use Mpdf\Mpdf;
-use Mpdf\Output\Destination;
 
 /**
  * The recall trace as a file.
@@ -35,44 +34,24 @@ final readonly class RecallReport
 
     public function xlsx(Batch $batch): string
     {
-        return Excel::raw(new RecallSheet([...$this->heading($batch), [], ...$this->holders($batch), [], ...$this->customers($batch), [], ...$this->visits($batch), [], ...$this->returns($batch)]), ExcelFormat::XLSX);
+        return Excel::raw(new RowsSheet([...$this->heading($batch), [], ...$this->holders($batch), [], ...$this->customers($batch), [], ...$this->visits($batch), [], ...$this->returns($batch)]), ExcelFormat::XLSX);
     }
 
     public function pdf(Batch $batch): string
     {
-        // The default is inside `vendor`, which the server may not write to.
-        File::ensureDirectoryExists($directory = storage_path('framework/mpdf'));
+        $table = fn (array $rows): string => PdfDocument::table(array_slice($rows, 1), $rows[0]);
 
-        $pdf = new Mpdf(['mode' => 'utf-8', 'tempDir' => $directory, 'autoScriptToLang' => true, 'autoLangToFont' => true]);
-        $pdf->SetDirectionality('rtl');
-        $pdf->WriteHTML($this->html($batch));
-
-        return $pdf->Output('', Destination::STRING_RETURN);
-    }
-
-    private function html(Batch $batch): string
-    {
-        $row = fn (string $cell, array $values): string => '<tr>'.implode('', array_map(
-            fn (string|int $value): string => "<{$cell}>".e((string) $value)."</{$cell}>",
-            $values,
-        )).'</tr>';
-
-        $table = function (array $rows) use ($row): string {
-            $columns = array_shift($rows);
-
-            return '<table><thead>'.$row('th', $columns).'</thead><tbody>'.implode('', array_map(fn (array $values): string => $row('td', $values), $rows)).'</tbody></table>';
-        };
-
-        return '<style>table { width: 100%; border-collapse: collapse; margin-bottom: 16px } td, th { border: 1px solid #999; padding: 4px; text-align: right }</style>'
-            .'<h2>تقرير تتبع السحب</h2>'
-            .'<table>'.implode('', array_map(fn (array $values): string => $row('td', $values), $this->heading($batch))).'</table>'
+        return PdfDocument::render(
+            '<h2>تقرير تتبع السحب</h2>'
+            .PdfDocument::table($this->heading($batch))
             .$table($this->holders($batch))
             .'<h3>التسليم للعملاء</h3>'
             .$table($this->customers($batch))
             .'<h3>التوزيع في الزيارات</h3>'
             .$table($this->visits($batch))
             .'<h3>المرتجع من العملاء</h3>'
-            .$table($this->returns($batch));
+            .$table($this->returns($batch)),
+        );
     }
 
     /**

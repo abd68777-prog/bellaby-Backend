@@ -28,6 +28,14 @@ final readonly class Money implements JsonSerializable, Stringable
         return new self(bcadd($amount, '0', 2));
     }
 
+    /**
+     * @param  array<array-key, self>  $amounts
+     */
+    public static function sum(array $amounts): self
+    {
+        return array_reduce($amounts, fn (self $total, self $amount): self => $total->plus($amount), self::of(0));
+    }
+
     public function plus(self $other): self
     {
         return new self(bcadd($this->amount, $other->amount, 2));

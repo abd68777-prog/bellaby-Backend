@@ -59,7 +59,35 @@ final readonly class AttendanceRows
      * @param  ?int  $repId  One representative only.
      * @param  ?int  $governorateId  Only those who cover it.
      */
-    public function absences(User $viewer, string $from, string $to, ?int $repId, ?int $governorateId): ?QueryBuilder
+    public function absences(User $viewer, string $from, string $to, ?int $repId = null, ?int $governorateId = null): ?QueryBuilder
+    {
+        return $this->unworkedDays($viewer, $from, $to, $repId, $governorateId)
+            ?->whereNotExists($this->leaveOfTheDay())
+            ->toBase();
+    }
+
+    /**
+     * The same days, but those an approved leave excuses.
+     */
+    public function leaveDays(User $viewer, string $from, string $to): ?QueryBuilder
+    {
+        return $this->unworkedDays($viewer, $from, $to)
+            ?->whereExists($this->leaveOfTheDay())
+            ->toBase();
+    }
+
+    private function leaveOfTheDay(): QueryBuilder
+    {
+        return Leave::query()->approvedOn(new Expression('days.work_date'))->whereColumn('leaves.user_id', 'users.id')->toBase();
+    }
+
+    /**
+     * The work days on which a representative was expected and did not work,
+     * on leave or not.
+     *
+     * @return ?Builder<User>
+     */
+    private function unworkedDays(User $viewer, string $from, string $to, ?int $repId = null, ?int $governorateId = null): ?Builder
     {
         $days = $this->workDays($from, $to);
 
@@ -71,7 +99,6 @@ final readonly class AttendanceRows
             "JSON_TABLE(?, '$[*]' COLUMNS (work_date DATE PATH '$.date', starts_at DATETIME PATH '$.starts_at', ends_at DATETIME PATH '$.ends_at')) AS listed_days",
             [json_encode($days, JSON_THROW_ON_ERROR)],
         );
-        $day = new Expression('days.work_date');
 
         $query = User::query()
             ->joinSub($calendarDays, 'days', fn ($join) => $join->on('users.created_at', '<', 'days.starts_at'))
@@ -81,14 +108,13 @@ final readonly class AttendanceRows
             ->whereNotExists(fn (QueryBuilder $worked) => $worked->from('attendance_sessions')
                 ->whereColumn('attendance_sessions.rep_id', 'users.id')
                 ->whereColumn('attendance_sessions.work_date', 'days.work_date'))
-            ->whereNotExists(Leave::query()->approvedOn($day)->whereColumn('leaves.user_id', 'users.id')->toBase())
             ->when($repId !== null, fn (Builder $query) => $query->where('users.id', $repId))
             ->when($governorateId !== null, fn (Builder $query) => $query->whereHas('governorates', fn (Builder $governorates) => $governorates->whereKey($governorateId)))
             ->selectRaw('NULL AS session_id, users.id AS rep_id, days.work_date, NULL AS started_at, users.name AS rep_name');
 
         DataScope::of($viewer)->limitByRep($query, 'users.id');
 
-        return $query->toBase();
+        return $query;
     }
 
     /**

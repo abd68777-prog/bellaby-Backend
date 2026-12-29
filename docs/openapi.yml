@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.11.0
+  version: 4.12.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,20 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.12.0 (كانون الأول 2026)
+
+
+    - `GET /reports`: ما يستطيع المستخدم تشغيله وحده، وقد تكون القائمة فارغة. المفاتيح: `agent-sales` و`receivables` و`rep-visits` و`sample-distribution`.
+
+    - `GET /reports/{key}`: أعمدة كل تقرير في `x-columns`، وأضيف 422 وأنواع ردّي `format=pdf|xlsx`. فلتر ليس في `filters` التقرير: 422. بلا `from` و`to`: الشهر الجاري.
+
+    - `GET /accounting/attendance-report`: للمندوبين وحدهم، وعُرّفت أعمدته. `work_days` = `present_days` + `absences` + `leave_days`.
+
+    - تقريرا المحاسبة: أضيف 422. القيد المعاكس يلي الخصم الذي يعكسه.
+
+    - `ReportResult`: `department` و`source` نص جاهز للعرض، و`_kind` و`_reverses_id` في تقرير الخصومات وحده.
 
 
     ## تغييرات 4.11.0 (كانون الأول 2026)
@@ -7887,7 +7901,9 @@ paths:
       tags: [Dashboards & Reports]
       summary: تقرير الدوام — مبدئي ثم نهائي بعد الإغلاق
       description: 'الصلاحية: `accounting.reports`. الأعمدة ثابتة (`x-columns` في ReportResult). المبدئي يُصدَّر أيضًا. `format=xlsx` يرجع الملف باسم `<key>-<YYYY-MM>-<provisional|final>.xlsx`.
-        شهر مستقبلي: 422 `month_in_future`.'
+        شهر مستقبلي: 422 `month_in_future`.
+        سطر لكل مندوب (وحدهم يسجلون الدوام). تُحسب أيام العمل المنقضية (لا اليوم الجاري ولا الجمعة والعطل) منذ فتح حسابه وحتى تعطيله، و`work_days` = `present_days` + `absences` + `leave_days`.
+        يوم إجازة عمل فيه يُحسب حضورًا. `short_days` و`auto_closed` من أيام الحضور، ولا يجتمعان في يوم. اليوم بأكثر من جلسة يُحسب مرة وتُجمع ساعاته. `department` فارغ لمن لا قسم له.'
       parameters:
       - name: month
         in: query
@@ -7911,13 +7927,15 @@ paths:
               schema: {type: string, format: binary}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [accounting.reports]
   /accounting/deductions-report:
     get:
       tags: [Dashboards & Reports]
       summary: تقرير الخصومات (القيد المعاكس بسطرين) — مبدئي ثم نهائي بعد الإغلاق
       description: 'الصلاحية: `accounting.reports`. الأعمدة ثابتة (`x-columns` في ReportResult). المبدئي يُصدَّر أيضًا. `format=xlsx` يرجع الملف باسم `<key>-<YYYY-MM>-<provisional|final>.xlsx`.
-        شهر مستقبلي: 422 `month_in_future`.'
+        شهر مستقبلي: 422 `month_in_future`.
+        الترتيب باسم الموظف، والقيد المعاكس يلي الخصم الذي يعكسه بمبلغ سالب. المجموع هو الصافي. `date` يوم التسجيل بتوقيت دمشق.'
       parameters:
       - name: month
         in: query
@@ -7941,6 +7959,7 @@ paths:
               schema: {type: string, format: binary}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [accounting.reports]
   /reports:
     get:
@@ -7967,7 +7986,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
       x-permissions: []
-      description: لأي مستخدم مسجّل (النطاق على الخادم).
+      description: 'لأي مستخدم مسجّل: ما يملك صلاحيته من التقارير، وقد تكون القائمة فارغة. `filters` أسماء معاملات `GET /reports/{key}` التي يقبلها التقرير.'
   /reports/{key}:
     get:
       tags: [Dashboards & Reports]
@@ -7996,11 +8015,19 @@ paths:
                 type: object
                 properties:
                   data: {$ref: '#/components/schemas/ReportResult'}
+            application/pdf:
+              schema: {type: string, format: binary}
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: {type: string, format: binary}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: []
-      description: لأي مستخدم مسجّل (النطاق على الخادم).
+      description: 'الصلاحية بحسب التقرير (403)، والنطاق على الخادم: الوكيل وكالته، والسوبرفايزر مندوبو محافظاته. `agent-sales`: `deliveries.view` أو `deliveries.create`،
+        بتاريخ التسليم وبلا الملغى، و`governorate_id` محافظة العميل. `receivables`: `receivables.view` أو `deliveries.collect`، بأرقام `GET /receivables` نفسها. `rep-visits` و`sample-distribution`: `visits.view`
+        أو `visits.decide`، للزيارات المنتهية وبلا المرفوضة، و`governorate_id` محافظة الجهة. بلا `from` و`to`: الشهر الجاري. فلتر ليس في `filters` التقرير: 422. مفتاح غير معروف: 404.
+        `format=pdf|xlsx` يعيد الملف باسم `<key>-<YYYYMMDD>.<ext>`.'
   /legal-documents:
     get:
       tags: [Legal]
@@ -12221,10 +12248,14 @@ components:
           type: object
           properties: {}
           additionalProperties: true
-          description: مفاتيحه مفاتيح الأعمدة الرقمية، وقيمه من نوع العمود
+          description: مفاتيحه مفاتيح الأعمدة الرقمية التي تُجمع، وقيمه من نوع العمود. العدد المختلف (`points` وزيارات العينات) لا يتكرر في المجموع
       x-columns:
         attendance-report: [employee, department, work_days, present_days, absences, short_days, leave_days, auto_closed]
         deductions-report: [employee, department, date, source, reason, amount (سالب للمعاكس), reverses_id]
+        agent-sales: [agent, item, quantity, returned, value (بعد المرتجع المقبول)]
+        receivables: [agent, due_value, paid_value, collection_rate_pct, overdue_value, overdue_deliveries]
+        rep-visits: [rep, visits, met, confirmed, flagged, points]
+        sample-distribution: [rep, item, quantity, visits]
     LegalDocument:
       type: object
       properties:
