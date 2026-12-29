@@ -101,6 +101,15 @@ class Agent extends Model
     }
 
     /**
+     * Its file is active and someone can sign in for it. Otherwise a sales
+     * manager acts in its place.
+     */
+    public function canActForItself(): bool
+    {
+        return $this->is_active && User::query()->where('agent_id', $this->id)->whereNull('deactivated_at')->exists();
+    }
+
+    /**
      * What its customers owe, what of that is late, and what was delivered this
      * month.
      *

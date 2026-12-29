@@ -9971,7 +9971,7 @@ components:
         actual: {type: integer}
         source:
           type: string
-          enum: [STOCK_COUNT, OFFLINE_CONFLICT, WITHDRAW_ON_BEHALF]
+          enum: [STOCK_COUNT, OFFLINE_CONFLICT, WITHDRAW_ON_BEHALF, AGENT_RETURN]
         ref_type: {type: string}
         ref_id: {type: integer}
         flag_id: {type: integer, nullable: true}

@@ -2,10 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\AgentReturnStatus;
 use App\Enums\ReturnStatus;
 use App\Enums\StockCountStatus;
 use App\Enums\TransferStatus;
 use App\Enums\WithdrawStatus;
+use App\Models\AgentReturn;
 use App\Models\CustomerReturn;
 use App\Models\DamageReport;
 use App\Models\Delivery;
@@ -45,6 +47,12 @@ class DeactivationPreviewResource extends JsonResource
 
         $returns = CustomerReturn::query()->where('created_by', $this->id)->where('status', ReturnStatus::Pending)->orderBy('id')->get();
 
+        $agentReturns = AgentReturn::query()
+            ->where('created_by', $this->id)
+            ->whereIn('status', [AgentReturnStatus::Pending, AgentReturnStatus::InTransit])
+            ->orderBy('id')
+            ->get();
+
         return [
             'balance' => app(BalanceLines::class)->of(
                 DB::query()->fromSub(Balances::query(), 's')
@@ -75,6 +83,9 @@ class DeactivationPreviewResource extends JsonResource
                 ...$returns
                     ->map(fn (CustomerReturn $return): array => ['type' => 'customer_return', 'id' => $return->id, 'status' => $return->status->value])
                     ->all(),
+                ...$agentReturns
+                    ->map(fn (AgentReturn $return): array => ['type' => 'agent_return', 'id' => $return->id, 'status' => $return->status->value])
+                    ->all(),
             ],
             'outcome' => [
                 ...$device === null ? [] : [
@@ -91,6 +102,15 @@ class DeactivationPreviewResource extends JsonResource
                     ->all(),
                 ...$damage
                     ->map(fn (DamageReport $report): array => ['what' => 'تقرير تالف: '.$report->reference(), 'goes_to' => 'يبقى بانتظار القرار'])
+                    ->all(),
+                ...$returns
+                    ->map(fn (CustomerReturn $return): array => ['what' => 'مرتجع صيدلية: '.$return->reference(), 'goes_to' => 'يبقى بانتظار القرار'])
+                    ->all(),
+                ...$agentReturns
+                    ->map(fn (AgentReturn $return): array => [
+                        'what' => 'إرجاع للمستودع: '.$return->reference(),
+                        'goes_to' => $return->status === AgentReturnStatus::Pending ? 'يبقى بانتظار القرار' : 'يبقى بالطريق حتى يستلمه اللوجستي',
+                    ])
                     ->all(),
             ],
         ];

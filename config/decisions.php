@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\PendingDecisions\AgentReturnDecisions;
 use App\Support\PendingDecisions\CustomerReturnDecisions;
 use App\Support\PendingDecisions\DamageReportDecisions;
 use App\Support\PendingDecisions\DeliveryCancelDecisions;
@@ -28,6 +29,7 @@ return [
         DeliveryCancelDecisions::class,
         DeliveryWriteOffDecisions::class,
         CustomerReturnDecisions::class,
+        AgentReturnDecisions::class,
     ],
 
 ];

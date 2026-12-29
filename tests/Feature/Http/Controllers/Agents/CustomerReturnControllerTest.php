@@ -355,7 +355,7 @@ class CustomerReturnControllerTest extends DeliveryTestCase
 
     public function test_the_other_screens_show_the_returns(): void
     {
-        $this->report(3)->assertCreated();
+        $id = $this->report(3)->assertCreated()->json('data.id');
         $agent = Agent::query()->findOrFail($this->agentUser->agent_id);
 
         $this->signIn($this->sales);
@@ -368,6 +368,10 @@ class CustomerReturnControllerTest extends DeliveryTestCase
             ->assertJsonPath('data.customer_returns.0.status', 'PENDING');
 
         $this->assertSame(1, AuditLog::query()->where('action', AuditAction::CustomerReturnCreate)->count());
+
+        $this->signIn(User::factory()->withRole(SystemRole::It)->create());
+        $this->getJson("/api/v1/users/{$this->agentUser->id}/deactivation-preview")->assertOk()
+            ->assertJsonPath('data.outcome', [['what' => 'مرتجع صيدلية: '.sprintf('CRT-%06d', $id), 'goes_to' => 'يبقى بانتظار القرار']]);
     }
 
     /**

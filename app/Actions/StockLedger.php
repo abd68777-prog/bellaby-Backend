@@ -137,13 +137,17 @@ final readonly class StockLedger
      * began after its holds were made.
      *
      * @param  ?CarbonInterface  $at  The `occurred_at` of a movement that follows.
+     * @param  ?int  $batchId  Only the holds on this batch, for a writer that
+     *                         goes through several in their order.
      */
-    public function release(StockMovementRefType $refType, int $refId, ?CarbonInterface $at = null): void
+    public function release(StockMovementRefType $refType, int $refId, ?CarbonInterface $at = null, ?int $batchId = null): void
     {
-        DB::transaction(function () use ($refType, $refId, $at): void {
+        DB::transaction(function () use ($refType, $refId, $at, $batchId): void {
             // Not a locking read: it would lock the gap beside the record's
             // holds, where the next record inserts its own.
-            $holds = $this->openHolds($refType, $refId)->orderBy('batch_id')->orderBy('location_id')->get();
+            $holds = $this->openHolds($refType, $refId)
+                ->when($batchId !== null, fn (Builder $query) => $query->where('batch_id', $batchId))
+                ->orderBy('batch_id')->orderBy('location_id')->get();
 
             foreach ($holds->groupBy(fn (StockHold $hold): string => "{$hold->batch_id}:{$hold->location_id}") as $together) {
                 $balance = StockBalance::query()
