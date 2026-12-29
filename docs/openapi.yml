@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.5.0
+  version: 4.6.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,20 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.6.0 (كانون الأول 2026)
+
+
+    - `VisitItem.unit_cost`: صار nullable (فارغ قبل انتهاء الزيارة أو بلا كلفة)، ولا يُرسل في `Visit` لمن لا يملك `items.manage` أو `budgets.manage`.
+
+    - `GET /visits/{id}`: `flags` فارغة للمندوب.
+
+    - `GET /visits` و`/visits/map`: `governorate_id` محافظة الجهة، و`bbox` موقع بدء الزيارة.
+
+    - الرفض الجماعي لزيارات جهة يُغلق علامات تلك الزيارات المفتوحة `CONFIRMED`.
+
+    - `GET /visits` و`/visits/map`: أضيف 422 لفلتر غير صالح (القاعدة العامة للقوائم).
 
 
     ## تغييرات 4.5.0 (كانون الأول 2026)
@@ -5287,7 +5301,7 @@ paths:
     post:
       tags: [Field]
       summary: رفض جماعي لزيارات جهة
-      description: 'الصلاحية: `visits.decide`. يشمل الزيارات المؤكدة. الرد `{rejected_count}` بلا `data`.'
+      description: 'الصلاحية: `visits.decide`. يشمل الزيارات المؤكدة، ويُغلق علامات الزيارات المرفوضة المفتوحة CONFIRMED. الرد `{rejected_count}` بلا `data`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -5317,7 +5331,7 @@ paths:
     post:
       tags: [Field]
       summary: رفض جماعي لزيارات عدة جهات
-      description: 'الصلاحية: `visits.decide`. معاملة واحدة؛ السبب واحد للكل. يرجع عدد الزيارات المرفوضة لكل جهة. رفض الزيارات غير رفض الجهة (تعطيلها بقرار العلامة).
+      description: 'الصلاحية: `visits.decide`. معاملة واحدة؛ السبب واحد للكل. يرجع عدد الزيارات المرفوضة لكل جهة. رفض الزيارات غير رفض الجهة (تعطيلها بقرار العلامة). يُغلق علامات الزيارات المرفوضة المفتوحة CONFIRMED.
         حتى 100 جهة.'
       requestBody:
         required: true
@@ -5433,8 +5447,9 @@ paths:
                       items: {$ref: '#/components/schemas/Visit'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `visits.view` أو `visits.decide` أو `customers.view`. الترتيب الافتراضي `-started_at`. النطاق: السوبرفايزر مندوبو محافظاته،
-        والمراقبة ومدير المكتب العلمي الكل، ومدير المبيعات زيارات الجهات المربوطة بعملاء (للقراءة).'
+        والمراقبة ومدير المكتب العلمي الكل، ومدير المبيعات زيارات الجهات المربوطة بعملاء (للقراءة). `governorate_id` محافظة الجهة، و`bbox` موقع بدء الزيارة.'
       x-permissions: [visits.view, visits.decide, customers.view]
   /visits/{id}:
     get:
@@ -5458,7 +5473,7 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
       x-permissions: [visits.view, visits.decide, customers.view]
-      description: 'الصلاحية: `visits.view` أو `visits.decide` أو `customers.view`.'
+      description: 'الصلاحية: `visits.view` أو `visits.decide` أو `customers.view`. `flags` فارغة للمندوب.'
   /visits/{id}/decision:
     post:
       tags: [Field]
@@ -5561,6 +5576,7 @@ paths:
                         verification_status: {$ref: '#/components/schemas/VisitVerification'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [visits.view, visits.decide]
   /attendance-sessions:
     get:
@@ -10949,7 +10965,12 @@ components:
         item: {$ref: '#/components/schemas/ItemRef'}
         batch: {$ref: '#/components/schemas/BatchRef'}
         quantity: {type: integer}
-        unit_cost: {$ref: '#/components/schemas/Money'}
+        unit_cost:
+          type: string
+          allOf:
+          - {$ref: '#/components/schemas/Money'}
+          nullable: true
+          description: فارغ قبل انتهاء الزيارة أو بلا كلفة؛ ولا يُرسل بلا `items.manage` أو `budgets.manage`
         after_suspension: {type: boolean}
       description: عينة أو مادة دعائية؛ unit_cost منسوخة لحظة التوزيع
     Visit:

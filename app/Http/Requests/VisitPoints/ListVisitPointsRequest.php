@@ -4,15 +4,17 @@ namespace App\Http\Requests\VisitPoints;
 
 use App\Enums\VisitPointReviewState;
 use App\Enums\VisitPointStatus;
+use App\Http\Requests\Concerns\FiltersByFrame;
 use App\Http\Requests\ListRequest;
 use App\Models\VisitPoint;
 use App\Support\ArabicName;
-use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
 
 class ListVisitPointsRequest extends ListRequest
 {
+    use FiltersByFrame;
+
     /**
      * A map shows every point of its frame at once, up to this many.
      */
@@ -42,11 +44,7 @@ class ListVisitPointsRequest extends ListRequest
             ->where($filters->only(['type_id', 'specialty_id', 'governorate_id', 'status', 'review_state']))
             ->when($hasCustomer === true, fn (Builder $query) => $query->whereHas('customer'))
             ->when($hasCustomer === false, fn (Builder $query) => $query->whereDoesntHave('customer'))
-            ->when($filters->has('bbox'), function (Builder $query) use ($filters): void {
-                [$west, $south, $east, $north] = array_map(floatval(...), explode(',', (string) $filters['bbox']));
-
-                $query->whereBetween('lng', [$west, $east])->whereBetween('lat', [$south, $north]);
-            });
+            ->when($filters->has('bbox'), fn (Builder $query) => $this->withinFrame($query, (string) $filters['bbox'], 'lng', 'lat'));
     }
 
     public function perPage(): int
@@ -81,20 +79,5 @@ class ListVisitPointsRequest extends ListRequest
             'has_customer' => ['boolean'],
             'not_customer' => ['boolean'],
         ];
-    }
-
-    /**
-     * `minLng,minLat,maxLng,maxLat`.
-     */
-    private function frame(): Closure
-    {
-        return function (string $attribute, mixed $value, Closure $fail): void {
-            $sides = explode(',', (string) $value);
-
-            if (count($sides) !== 4 || array_filter($sides, is_numeric(...)) !== $sides
-                || (float) $sides[0] > (float) $sides[2] || (float) $sides[1] > (float) $sides[3]) {
-                $fail('validation.regex')->translate();
-            }
-        };
     }
 }

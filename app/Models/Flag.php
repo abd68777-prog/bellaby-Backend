@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\FlagRefType;
 use App\Enums\FlagStatus;
 use App\Enums\FlagType;
+use App\Enums\VisitVerification;
 use Carbon\CarbonImmutable;
 use Database\Factories\FlagFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -55,6 +56,24 @@ class Flag extends Model
     public static function autoClear(Builder $flags): int
     {
         return $flags->where('status', FlagStatus::Open)->update(['status' => FlagStatus::AutoCleared, 'closed_at' => now(), 'due_at' => null]);
+    }
+
+    /**
+     * Closes the open ones among these by the decision on the visits they are
+     * about: confirming a visit clears them, rejecting it confirms them.
+     *
+     * @param  Builder<self>  $flags
+     * @return int How many were closed.
+     */
+    public static function closeByDecision(Builder $flags, User $user, VisitVerification $decision, ?string $note): int
+    {
+        return $flags->where('status', FlagStatus::Open)->update([
+            'status' => $decision === VisitVerification::Rejected ? FlagStatus::Confirmed : FlagStatus::Cleared,
+            'closed_by' => $user->id,
+            'closed_at' => now(),
+            'note' => $note,
+            'due_at' => null,
+        ]);
     }
 
     /**

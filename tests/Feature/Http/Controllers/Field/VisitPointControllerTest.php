@@ -362,6 +362,20 @@ class VisitPointControllerTest extends StockTestCase
             ->assertJsonPath('data', [['visit_point_id' => $second->id, 'rejected_count' => 0], ['visit_point_id' => $first->id, 'rejected_count' => 1]]);
     }
 
+    public function test_the_bulk_rejection_confirms_the_open_flags_of_the_rejected_visits(): void
+    {
+        $point = $this->point();
+        $flagged = $this->visit($point, $this->rep, '2027-03-01 09:00:00', ['verification_status' => VisitVerification::Flagged]);
+        $confirmed = $this->visit($point, $this->rep, '2027-03-02 09:00:00', ['verification_status' => VisitVerification::Confirmed]);
+        $open = Flag::factory()->create(['ref_id' => $flagged->id, 'subject_user_id' => $this->rep->id]);
+        $cleared = Flag::factory()->create(['ref_id' => $confirmed->id, 'subject_user_id' => $this->rep->id, 'status' => FlagStatus::Cleared]);
+
+        $this->postJson(self::URL."/{$point->id}/reject-visits", ['reason' => 'جهة وهمية'])->assertOk();
+
+        $this->assertSame([FlagStatus::Confirmed, $this->monitoring->id, 'جهة وهمية'], [$open->refresh()->status, $open->closed_by, $open->note]);
+        $this->assertSame(FlagStatus::Cleared, $cleared->refresh()->status);
+    }
+
     public function test_the_bulk_rejection_is_checked_and_rejects_nothing_when_one_point_is_unknown(): void
     {
         $point = $this->point();

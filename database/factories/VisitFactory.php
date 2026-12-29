@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\ListKey;
+use App\Models\AttendanceSession;
 use App\Models\ListEntry;
 use App\Models\User;
 use App\Models\Visit;
@@ -26,6 +27,24 @@ class VisitFactory extends Factory
             'started_at' => now(),
             'met' => true,
             'purpose_id' => ListEntry::factory()->state(['list_key' => ListKey::VisitPurposes]),
+            'start_lat' => 33.5138,
+            'start_lng' => 36.2765,
+            'start_accuracy_m' => 10,
+            'range_m_used' => 200,
+            'received_at' => now(),
         ];
+    }
+
+    /**
+     * Made during a day of its representative.
+     */
+    public function inSession(): static
+    {
+        return $this->state(fn (): array => [
+            'attendance_session_id' => fn (array $attributes): int => AttendanceSession::factory()->create([
+                'rep_id' => $attributes['rep_id'],
+                'started_at' => $attributes['started_at'],
+            ])->id,
+        ]);
     }
 }

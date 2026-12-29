@@ -113,12 +113,15 @@ final readonly class SaveVisitPoint
             $rejected = [];
 
             foreach (VisitPoint::query()->whereKey($pointIds)->orderBy('id')->lockForUpdate()->get() as $point) {
-                $rejected[$point->id] = Visit::query()->counted()->where('visit_point_id', $point->id)->update([
+                // Taken first: once rejected, they are no longer counted.
+                $visitIds = Visit::query()->counted()->where('visit_point_id', $point->id)->lockForUpdate()->pluck('id');
+                $rejected[$point->id] = Visit::query()->whereKey($visitIds)->update([
                     'verification_status' => VisitVerification::Rejected,
                     'decided_by' => $user->id,
                     'decided_at' => now(),
                     'decision_reason' => $reason,
                 ]);
+                Flag::closeByDecision(Flag::query()->where('ref_type', FlagRefType::Visit)->whereIn('ref_id', $visitIds), $user, VisitVerification::Rejected, $reason);
 
                 $point->recordAudit(AuditAction::VisitPointRejectVisits, after: ['reason' => $reason, 'rejected_count' => $rejected[$point->id]]);
             }

@@ -81,7 +81,7 @@ class ItemResource extends JsonResource
         return $viewer->can('items.manage') || $viewer->can('deliveries.create');
     }
 
-    private static function seesUnitCosts(User $viewer): bool
+    public static function seesUnitCosts(User $viewer): bool
     {
         return $viewer->can('items.manage') || $viewer->can('budgets.manage');
     }
