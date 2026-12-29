@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Auth\DataScope;
+use App\Enums\DeliveryStatus;
 use App\Enums\LocationType;
 use App\Enums\SystemRole;
 use App\Models\Concerns\Auditable;
+use App\Support\BusinessCalendar;
 use Database\Factories\AgentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,6 +32,9 @@ use Illuminate\Support\Facades\DB;
  * @property bool $show_on_site
  * @property ?string $site_phone
  * @property ?int $stock_total Selected by `withStockTotal()`.
+ * @property ?string $unpaid_value Selected by `withSalesTotals()`.
+ * @property ?string $overdue_value Selected by `withSalesTotals()`.
+ * @property ?string $sales_value_month Selected by `withSalesTotals()`.
  * @property Collection<int, Governorate> $governorates
  * @property ?User $user
  * @property ?Location $location
@@ -93,6 +98,24 @@ class Agent extends Model
             ->join('locations', 'locations.id', 'stock_balances.location_id')
             ->whereColumn('locations.agent_id', 'agents.id')
             ->selectRaw('COALESCE(SUM(stock_balances.on_hand - stock_balances.held), 0)')]);
+    }
+
+    /**
+     * What its customers owe, what of that is late, and what was delivered this
+     * month.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWithSalesTotals(Builder $query): void
+    {
+        $month = app(BusinessCalendar::class)->startOfMonth(app(BusinessCalendar::class)->currentMonth());
+        $sum = fn (Builder $deliveries) => $deliveries->whereColumn('deliveries.agent_id', 'agents.id')->selectRaw('COALESCE(SUM(estimated_value), 0)');
+
+        $query->addSelect([
+            'unpaid_value' => $sum(Delivery::query()->open()),
+            'overdue_value' => $sum(Delivery::query()->overdue()),
+            'sales_value_month' => $sum(Delivery::query()->where('status', '!=', DeliveryStatus::Cancelled)->where('delivered_at', '>=', $month)),
+        ]);
     }
 
     /**

@@ -74,7 +74,7 @@ class AgentControllerTest extends StockTestCase
             ->assertJsonPath('data.show_on_site', false)
             ->assertJsonPath('data.stock_total', 0)
             ->assertJsonPath('data.sales_value_month', '0.00')
-            ->assertJsonPath('data.unpaid_value', null);
+            ->assertJsonPath('data.unpaid_value', '0.00');
 
         $agent = Agent::query()->findOrFail($response->json('data.id'));
         $this->assertSame($agent->location?->id, $response->json('data.location_id'));

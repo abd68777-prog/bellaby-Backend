@@ -4,17 +4,23 @@ namespace App\Http\Controllers\Agents;
 
 use App\Actions\SaveAgent;
 use App\Enums\BatchStatus;
+use App\Enums\DeliveryStatus;
 use App\Enums\TransferStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Agents\ListAgentsRequest;
 use App\Http\Requests\Agents\SaveAgentRequest;
 use App\Http\Resources\AgentResource;
+use App\Http\Resources\DeliveryResource;
 use App\Http\Resources\TransferResource;
 use App\Models\Agent;
+use App\Models\Delivery;
 use App\Models\Transfer;
 use App\Models\User;
+use App\Support\BusinessCalendar;
 use App\Support\Money;
+use App\Support\Receivables;
 use App\Support\Stock\Balances;
+use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -52,10 +58,14 @@ class AgentController extends Controller
     /**
      * The counts of each tab of the agent's page, with its newest rows.
      */
-    public function overview(int $id, #[CurrentUser] User $viewer): JsonResponse
+    public function overview(int $id, Receivables $receivables, #[CurrentUser] User $viewer): JsonResponse
     {
         $agent = $this->visibleTo($viewer)->findOrFail($id);
         $transfers = Transfer::query()->where('to_location_id', $agent->location?->id);
+        $deliveries = Delivery::query()->where('deliveries.agent_id', $agent->id);
+        $calendar = app(BusinessCalendar::class);
+        $first = CarbonImmutable::parse($calendar->currentMonth().'-01');
+        $owed = $receivables->byAgent(clone $deliveries, $first->toDateString(), $first->endOfMonth()->toDateString())[$agent->id] ?? null;
 
         return new JsonResponse(['data' => [
             'agent' => new AgentResource($agent),
@@ -64,9 +74,16 @@ class AgentController extends Controller
                 'latest' => TransferResource::collection($transfers->with(Transfer::RELATIONS)->latest('created_at')->latest('id')->limit(self::LATEST)->get()),
             ],
             'balance' => $this->balanceSummary($agent),
-            // Deliveries and returns come with BE-30 to BE-32.
-            'deliveries' => ['month_count' => 0, 'latest' => []],
-            'receivables' => ['due_value' => Money::of(0), 'overdue_value' => Money::of(0), 'collection_rate_pct' => 0],
+            'deliveries' => [
+                'month_count' => (clone $deliveries)->where('status', '!=', DeliveryStatus::Cancelled)->where('delivered_at', '>=', $calendar->startOfMonth($calendar->currentMonth()))->count(),
+                'latest' => DeliveryResource::collection($deliveries->with(Delivery::RELATIONS)->latest('delivered_at')->latest('id')->limit(self::LATEST)->get()),
+            ],
+            'receivables' => [
+                'due_value' => $owed['due_value'] ?? Money::of(0),
+                'overdue_value' => $owed['overdue_value'] ?? Money::of(0),
+                'collection_rate_pct' => $owed === null ? 0 : $receivables->rate($owed['paid_value'], $owed['due_value']),
+            ],
+            // Returns come with BE-31 and BE-32.
             'returns' => ['customer_returns_pending' => 0, 'agent_returns_pending' => 0],
         ]]);
     }
@@ -96,7 +113,7 @@ class AgentController extends Controller
 
     private function loaded(int $id): Agent
     {
-        return Agent::query()->withStockTotal()->with(Agent::RELATIONS)->findOrFail($id);
+        return Agent::query()->withStockTotal()->withSalesTotals()->with(Agent::RELATIONS)->findOrFail($id);
     }
 
     /**
@@ -104,6 +121,6 @@ class AgentController extends Controller
      */
     private function visibleTo(User $viewer): Builder
     {
-        return Agent::query()->visibleTo($viewer)->withStockTotal()->with(Agent::RELATIONS);
+        return Agent::query()->visibleTo($viewer)->withStockTotal()->withSalesTotals()->with(Agent::RELATIONS);
     }
 }

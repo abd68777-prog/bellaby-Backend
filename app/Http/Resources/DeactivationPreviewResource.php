@@ -7,11 +7,13 @@ use App\Enums\StockCountStatus;
 use App\Enums\TransferStatus;
 use App\Enums\WithdrawStatus;
 use App\Models\DamageReport;
+use App\Models\Delivery;
 use App\Models\Location;
 use App\Models\StockCount;
 use App\Models\Transfer;
 use App\Models\User;
 use App\Models\WithdrawRequest;
+use App\Support\Money;
 use App\Support\Stock\BalanceLines;
 use App\Support\Stock\Balances;
 use Illuminate\Http\Request;
@@ -48,12 +50,12 @@ class DeactivationPreviewResource extends JsonResource
                     ->orderBy('item_id')->orderBy('expiry_date')->orderBy('batch_id')
                     ->get(),
             ),
-            // Tasks, requests and deliveries have no tables yet.
+            // Tasks and requests have no tables yet.
             'last_sync_at' => $device?->last_sync_at,
             'open_tasks_assigned_to' => 0,
             'open_tasks_assigned_by' => 0,
             'open_requests' => 0,
-            'unpaid_deliveries_value' => null,
+            'unpaid_deliveries_value' => $this->agent_id === null ? null : Money::of((string) Delivery::query()->open()->where('agent_id', $this->agent_id)->sum('estimated_value')),
             'pending_documents' => [
                 ...$incoming
                     ->map(fn (Transfer $transfer): array => ['type' => 'transfer', 'id' => $transfer->id, 'status' => $transfer->status->value])

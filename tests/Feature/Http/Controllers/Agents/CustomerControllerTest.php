@@ -76,7 +76,7 @@ class CustomerControllerTest extends StockTestCase
             ->assertJsonPath('data.agent.name', 'وكالة النور')
             ->assertJsonPath('data.created_by.id', $this->agentUser->id)
             ->assertJsonPath('data.visit_point', null)
-            ->assertJsonPath('data.unpaid_value', null)
+            ->assertJsonPath('data.unpaid_value', '0.00')
             ->assertJsonPath('data.first_delivery_at', null);
 
         $audit = AuditLog::query()->where('action', AuditAction::CustomerCreate)->sole();

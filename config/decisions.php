@@ -1,6 +1,8 @@
 <?php
 
 use App\Support\PendingDecisions\DamageReportDecisions;
+use App\Support\PendingDecisions\DeliveryCancelDecisions;
+use App\Support\PendingDecisions\DeliveryWriteOffDecisions;
 use App\Support\PendingDecisions\DeviceChangeDecisions;
 use App\Support\PendingDecisions\SecurityEventDecisions;
 use App\Support\PendingDecisions\StockCountDecisions;
@@ -22,6 +24,8 @@ return [
         SecurityEventDecisions::class,
         StockCountDecisions::class,
         DamageReportDecisions::class,
+        DeliveryCancelDecisions::class,
+        DeliveryWriteOffDecisions::class,
     ],
 
 ];

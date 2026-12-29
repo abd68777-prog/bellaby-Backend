@@ -234,8 +234,9 @@ class BatchControllerTest extends StockTestCase
         file_put_contents($file, $sheet->streamedContent());
         $cells = IOFactory::createReader(ExcelFormat::XLSX)->load($file)->getActiveSheet()->toArray(formatData: false);
         unlink($file);
-        $this->assertContains(['رقم الدفعة', '=1/2', null, null], $cells);
-        $this->assertContains(['المستودع الرئيسي', 'مستودع', 10, 0], $cells);
+        $this->assertContains(['رقم الدفعة', '=1/2', null, null, null], $cells);
+        $this->assertContains(['المستودع الرئيسي', 'مستودع', 10, 0, null], $cells);
+        $this->assertContains(['العميل', 'الهاتف', 'الوكيل', 'الكمية', 'وقت التسليم'], $cells);
 
         $pdf = $this->get("{$url}pdf")->assertOk();
         $this->assertStringContainsString('recall-=1-2-20270310.pdf', (string) $pdf->headers->get('Content-Disposition'));

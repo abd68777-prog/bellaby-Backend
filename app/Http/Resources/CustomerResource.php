@@ -3,11 +3,13 @@
 namespace App\Http\Resources;
 
 use App\Models\Customer;
+use App\Support\Money;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * The contract's `Customer`. Needs `Customer::RELATIONS`.
+ * The contract's `Customer`. Needs `Customer::RELATIONS` and the sum
+ * `openDeliveries as unpaid_value`.
  *
  * @mixin Customer
  */
@@ -31,13 +33,13 @@ class CustomerResource extends JsonResource
             'visit_point_id' => $this->visit_point_id,
             'created_by' => new UserRefResource($this->creator),
             'created_at' => $this->created_at->toIso8601ZuluString(),
-            // Deliveries have no tables yet (BE-30), visits none either (BE-34).
             'first_delivery_at' => $this->first_delivery_at?->toIso8601ZuluString(),
-            'unpaid_value' => null,
+            'unpaid_value' => Money::of($this->unpaid_value ?? '0'),
             'visit_point' => $point === null ? null : [
                 'id' => $point->id,
                 'name' => $point->name,
                 'type' => new ListEntryResource($point->type),
+                // Visits have no tables yet (BE-34).
                 'last_visit_at' => null,
             ],
             'last_delivery_at' => $this->last_delivery_at?->toIso8601ZuluString(),

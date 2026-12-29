@@ -26,9 +26,11 @@ class CustomerController extends Controller
 
     private const int SUGGESTIONS = 3;
 
+    private const string UNPAID = 'openDeliveries as unpaid_value';
+
     public function index(ListCustomersRequest $request, #[CurrentUser] User $viewer): AnonymousResourceCollection
     {
-        $customers = $request->applyFilters(Customer::query()->visibleTo($viewer))->with(Customer::RELATIONS);
+        $customers = $request->applyFilters(Customer::query()->visibleTo($viewer))->with(Customer::RELATIONS)->withSum(self::UNPAID, 'estimated_value');
 
         return CustomerResource::collection($request->paginate($customers));
     }
@@ -37,19 +39,19 @@ class CustomerController extends Controller
     {
         $customer = $customers->create($user, $request->validated());
 
-        return (new CustomerResource($customer->load(Customer::RELATIONS)))->response()->setStatusCode(201);
+        return (new CustomerResource($this->loaded($customer)))->response()->setStatusCode(201);
     }
 
     public function show(int $id, #[CurrentUser] User $viewer): CustomerResource
     {
-        return new CustomerResource(Customer::query()->visibleTo($viewer)->with(Customer::RELATIONS)->findOrFail($id));
+        return new CustomerResource($this->loaded(Customer::query()->visibleTo($viewer)->findOrFail($id)));
     }
 
     public function update(SaveCustomerRequest $request, SaveCustomer $customers): CustomerResource
     {
         $customer = $customers->update($request->customer(), $request->validated());
 
-        return new CustomerResource($customer->load(Customer::RELATIONS));
+        return new CustomerResource($this->loaded($customer));
     }
 
     /**
@@ -89,5 +91,10 @@ class CustomerController extends Controller
         ]);
 
         return new JsonResponse(['data' => $suggestions->values()]);
+    }
+
+    private function loaded(Customer $customer): Customer
+    {
+        return $customer->load(Customer::RELATIONS)->loadSum(self::UNPAID, 'estimated_value');
     }
 }

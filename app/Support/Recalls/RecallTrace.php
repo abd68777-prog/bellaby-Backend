@@ -2,9 +2,15 @@
 
 namespace App\Support\Recalls;
 
+use App\Enums\DeliveryStatus;
 use App\Enums\StockHoldKind;
+use App\Models\Agent;
 use App\Models\Batch;
+use App\Models\Delivery;
 use App\Models\Location;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -40,6 +46,32 @@ final class RecallTrace
             'location' => $locations[$locationId],
             'on_hand' => (int) $onHand - (int) ($inTransit[$locationId] ?? 0),
             'in_transit' => (int) ($inTransit[$locationId] ?? 0),
+        ])->values()->all();
+    }
+
+    /**
+     * Who received units of the batch, a line per delivery. Cancelled ones
+     * never reached anyone.
+     *
+     * @return list<array{customer_id: int, customer_name: string, phone: string, agent: Agent, quantity: int, delivered_at: CarbonImmutable}>
+     */
+    public function customerDeliveries(Batch $batch): array
+    {
+        $deliveries = Delivery::query()
+            ->where('status', '!=', DeliveryStatus::Cancelled)
+            ->whereHas('lines', fn (Builder $lines) => $lines->where('batch_id', $batch->id))
+            ->with(['customer', 'agent.governorates', 'lines' => fn (Relation $lines) => $lines->where('batch_id', $batch->id)])
+            ->orderBy('delivered_at')
+            ->orderBy('id')
+            ->get();
+
+        return $deliveries->map(fn (Delivery $delivery): array => [
+            'customer_id' => $delivery->customer_id,
+            'customer_name' => $delivery->customer->name,
+            'phone' => $delivery->customer->phone,
+            'agent' => $delivery->agent,
+            'quantity' => (int) $delivery->lines->sum('quantity'),
+            'delivered_at' => $delivery->delivered_at,
         ])->values()->all();
     }
 }

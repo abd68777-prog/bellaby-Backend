@@ -35,7 +35,7 @@ final readonly class RecallReport
 
     public function xlsx(Batch $batch): string
     {
-        return Excel::raw(new RecallSheet([...$this->heading($batch), [], ...$this->holders($batch)]), ExcelFormat::XLSX);
+        return Excel::raw(new RecallSheet([...$this->heading($batch), [], ...$this->holders($batch), [], ...$this->customers($batch)]), ExcelFormat::XLSX);
     }
 
     public function pdf(Batch $batch): string
@@ -57,13 +57,18 @@ final readonly class RecallReport
             $values,
         )).'</tr>';
 
-        $holders = $this->holders($batch);
-        $columns = array_shift($holders);
+        $table = function (array $rows) use ($row): string {
+            $columns = array_shift($rows);
+
+            return '<table><thead>'.$row('th', $columns).'</thead><tbody>'.implode('', array_map(fn (array $values): string => $row('td', $values), $rows)).'</tbody></table>';
+        };
 
         return '<style>table { width: 100%; border-collapse: collapse; margin-bottom: 16px } td, th { border: 1px solid #999; padding: 4px; text-align: right }</style>'
             .'<h2>تقرير تتبع السحب</h2>'
             .'<table>'.implode('', array_map(fn (array $values): string => $row('td', $values), $this->heading($batch))).'</table>'
-            .'<table><thead>'.$row('th', $columns).'</thead><tbody>'.implode('', array_map(fn (array $values): string => $row('td', $values), $holders)).'</tbody></table>';
+            .$table($this->holders($batch))
+            .'<h3>التسليم للعملاء</h3>'
+            .$table($this->customers($batch));
     }
 
     /**
@@ -94,6 +99,23 @@ final readonly class RecallReport
                 $holder['on_hand'],
                 $holder['in_transit'],
             ], $this->trace->holders($batch)),
+        ];
+    }
+
+    /**
+     * @return list<list<string|int>> The column names, then a row per delivery.
+     */
+    private function customers(Batch $batch): array
+    {
+        return [
+            ['العميل', 'الهاتف', 'الوكيل', 'الكمية', 'وقت التسليم'],
+            ...array_map(fn (array $line): array => [
+                $line['customer_name'],
+                $line['phone'],
+                $line['agent']->name,
+                $line['quantity'],
+                $line['delivered_at']->setTimezone($this->timezone)->format('Y-m-d H:i'),
+            ], $this->trace->customerDeliveries($batch)),
         ];
     }
 }

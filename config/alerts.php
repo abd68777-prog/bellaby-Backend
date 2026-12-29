@@ -1,5 +1,9 @@
 <?php
 
+use App\Alerts\PaymentDueSoonAlert;
+use App\Alerts\PaymentDueTodayAlert;
+use App\Alerts\PaymentOverdueAlert;
+
 return [
 
     /*
@@ -14,6 +18,10 @@ return [
 
     'daily_at' => '08:00',
 
-    'daily' => [],
+    'daily' => [
+        PaymentDueSoonAlert::class,
+        PaymentDueTodayAlert::class,
+        PaymentOverdueAlert::class,
+    ],
 
 ];

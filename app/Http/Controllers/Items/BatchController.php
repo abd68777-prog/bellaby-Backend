@@ -9,6 +9,7 @@ use App\Http\Requests\Batches\RecallReasonRequest;
 use App\Http\Requests\Batches\RecallTraceRequest;
 use App\Http\Resources\BatchResource;
 use App\Http\Resources\LocationRefResource;
+use App\Http\Resources\UserResource;
 use App\Models\Batch;
 use App\Models\User;
 use App\Support\Recalls\RecallReport;
@@ -58,8 +59,15 @@ class BatchController extends Controller
                     fn (array $holder): array => [...$holder, 'location' => new LocationRefResource($holder['location'])],
                     $trace->holders($batch),
                 ),
-                // Customers are served by BE-30 and BE-31, visits by BE-34.
-                'customer_deliveries' => [],
+                'customer_deliveries' => array_map(
+                    fn (array $line): array => [
+                        ...$line,
+                        'agent' => ['id' => $line['agent']->id, 'name' => $line['agent']->name, 'governorates' => UserResource::governorates($line['agent'])],
+                        'delivered_at' => $line['delivered_at']->toIso8601ZuluString(),
+                    ],
+                    $trace->customerDeliveries($batch),
+                ),
+                // Visits come with BE-34, returns with BE-31.
                 'visit_distributions' => [],
                 'suspended_at' => $batch->suspended_at,
                 'customer_returns' => [],

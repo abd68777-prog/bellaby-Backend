@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A pharmacy that an agent sells to. Each agent keeps their own.
@@ -33,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property Governorate $governorate
  * @property User $creator
  * @property ?VisitPoint $visitPoint
+ * @property ?string $unpaid_value Loaded by `withSum(...)` of the open deliveries.
  */
 #[Fillable(['agent_id', 'name', 'governorate_id', 'phone', 'address', 'visit_point_id', 'created_by'])]
 class Customer extends Model
@@ -67,6 +69,16 @@ class Customer extends Model
         } else {
             $scope->limitByGovernorate($query, 'customers.governorate_id');
         }
+    }
+
+    /**
+     * Those still owed.
+     *
+     * @return HasMany<Delivery, $this>
+     */
+    public function openDeliveries(): HasMany
+    {
+        return $this->hasMany(Delivery::class)->whereIn('status', Delivery::OPEN);
     }
 
     /**

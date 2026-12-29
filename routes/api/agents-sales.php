@@ -2,7 +2,8 @@
 
 use App\Http\Controllers\Agents\AgentController;
 use App\Http\Controllers\Agents\CustomerController;
-use App\Http\Controllers\NotImplementedController;
+use App\Http\Controllers\Agents\DeliveryController;
+use App\Http\Controllers\Agents\ReceivableController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:clerk')->group(function (): void {
@@ -16,13 +17,13 @@ Route::middleware('auth:clerk')->group(function (): void {
     Route::get('/customers/link-suggestions', [CustomerController::class, 'linkSuggestions'])->middleware('permission:customers.create');
     Route::get('/customers/{id}', [CustomerController::class, 'show'])->whereNumber('id')->middleware('permission:customers.view,customers.create');
     Route::patch('/customers/{id}', [CustomerController::class, 'update'])->whereNumber('id')->middleware('permission:customers.create');
-    Route::get('/deliveries', NotImplementedController::class)->middleware('permission:deliveries.create,deliveries.view,deliveries.approve');
-    Route::post('/deliveries', NotImplementedController::class)->middleware(['permission:deliveries.create', 'idempotent']);
-    Route::post('/deliveries/preview', NotImplementedController::class)->middleware('permission:deliveries.create');
-    Route::get('/deliveries/{id}', NotImplementedController::class)->middleware('permission:deliveries.create,deliveries.view,deliveries.approve');
-    Route::post('/deliveries/{id}/collect', NotImplementedController::class)->middleware('permission:deliveries.collect');
-    Route::post('/deliveries/{id}/decision', NotImplementedController::class)->middleware('permission:deliveries.approve');
-    Route::post('/deliveries/{id}/refer-dispute', NotImplementedController::class)->middleware('permission:disputes.refer');
-    Route::post('/deliveries/{id}/request-approval', NotImplementedController::class)->middleware('permission:deliveries.collect');
-    Route::get('/receivables', NotImplementedController::class)->middleware('permission:receivables.view,deliveries.collect');
+    Route::get('/deliveries', [DeliveryController::class, 'index'])->middleware('permission:deliveries.create,deliveries.view,deliveries.approve');
+    Route::post('/deliveries', [DeliveryController::class, 'store'])->middleware(['permission:deliveries.create', 'idempotent']);
+    Route::post('/deliveries/preview', [DeliveryController::class, 'preview'])->middleware('permission:deliveries.create');
+    Route::get('/deliveries/{id}', [DeliveryController::class, 'show'])->whereNumber('id')->middleware('permission:deliveries.create,deliveries.view,deliveries.approve');
+    Route::post('/deliveries/{id}/collect', [DeliveryController::class, 'collect'])->whereNumber('id')->middleware('permission:deliveries.collect');
+    Route::post('/deliveries/{id}/decision', [DeliveryController::class, 'decide'])->whereNumber('id')->middleware('permission:deliveries.approve');
+    Route::post('/deliveries/{id}/refer-dispute', [DeliveryController::class, 'referDispute'])->whereNumber('id')->middleware('permission:disputes.refer');
+    Route::post('/deliveries/{id}/request-approval', [DeliveryController::class, 'requestApproval'])->whereNumber('id')->middleware('permission:deliveries.collect');
+    Route::get('/receivables', [ReceivableController::class, 'index'])->middleware('permission:receivables.view,deliveries.collect');
 });

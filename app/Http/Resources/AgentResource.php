@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * The contract's `Agent`. Needs `Agent::RELATIONS` and `withStockTotal()`.
+ * The contract's `Agent`. Needs `Agent::RELATIONS`, `withStockTotal()` and `withSalesTotals()`.
  *
  * @mixin Agent
  */
@@ -31,11 +31,10 @@ class AgentResource extends JsonResource
             'is_active' => $this->is_active,
             'show_on_site' => $this->show_on_site,
             'site_phone' => $this->site_phone,
-            // Deliveries have no tables yet (BE-30).
-            'unpaid_value' => null,
+            'unpaid_value' => Money::of($this->unpaid_value ?? '0'),
             'stock_total' => (int) $this->stock_total,
-            'sales_value_month' => Money::of(0),
-            'overdue_value' => null,
+            'sales_value_month' => Money::of($this->sales_value_month ?? '0'),
+            'overdue_value' => Money::of($this->overdue_value ?? '0'),
             'deactivation_reason' => $this->deactivation_reason,
         ];
     }
