@@ -26,6 +26,6 @@ final class PaymentOverdueAlert extends PaymentAlert
 
     protected function otherRecipients(): array
     {
-        return array_values(User::role(SystemRole::SalesManager->value, config()->string('auth.defaults.guard'))->whereNull('deactivated_at')->get()->all());
+        return array_values(User::role(SystemRole::SalesManager->value)->whereNull('deactivated_at')->get()->all());
     }
 }

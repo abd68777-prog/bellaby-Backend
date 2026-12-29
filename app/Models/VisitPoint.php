@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Auth\DataScope;
+use App\Enums\FlagRefType;
+use App\Enums\FlagStatus;
 use App\Enums\UserType;
 use App\Enums\VisitPointDisabledReason;
 use App\Enums\VisitPointReviewState;
@@ -45,6 +47,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property ?string $last_visit_at
  * @property ?string $next_action
  * @property ?string $my_last_visit_at
+ * @property ?int $flag_id
  * @property ?ListEntry $specialty
  * @property Governorate $governorate
  * @property int $created_by
@@ -96,6 +99,12 @@ class VisitPoint extends Model
             'last_visit_at' => self::lastVisitAt(),
             'next_action' => $visits()->select('next_action')->orderByDesc('started_at')->orderByDesc('id')->limit(1),
             'my_last_visit_at' => $visits()->selectRaw('MAX(started_at)')->where('rep_id', $mine),
+            // A possible duplicate before a new point: it has something to do.
+            'flag_id' => Flag::query()->select('id')
+                ->whereColumn('flags.ref_id', 'visit_points.id')
+                ->where(['ref_type' => FlagRefType::VisitPoint, 'status' => FlagStatus::Open])
+                ->orderBy('type')
+                ->limit(1),
         ]);
     }
 

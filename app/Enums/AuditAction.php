@@ -60,6 +60,7 @@ enum AuditAction: string
     case SampleRequestCancel = 'sample_request.cancel';
     case WithdrawRequestCreate = 'withdraw_request.create';
     case WithdrawRequestCancel = 'withdraw_request.cancel';
+    case WithdrawRequestConfirm = 'withdraw_request.confirm';
     case WithdrawRequestConfirmOnBehalf = 'withdraw_request.confirm_on_behalf';
     case StockCountCreate = 'stock_count.create';
     case StockCountSubmit = 'stock_count.submit';
@@ -191,6 +192,7 @@ enum AuditAction: string
             self::SampleRequestCancel => 'إلغاء طلب عينات',
             self::WithdrawRequestCreate => 'طلب سحب',
             self::WithdrawRequestCancel => 'إلغاء طلب سحب',
+            self::WithdrawRequestConfirm => 'تسليم طلب سحب',
             self::WithdrawRequestConfirmOnBehalf => 'تأكيد سحب عن مندوب معطَّل',
             self::StockCountCreate => 'إنشاء جرد',
             self::StockCountSubmit => 'إرسال جرد للاعتماد',

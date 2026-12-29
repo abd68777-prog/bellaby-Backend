@@ -4,12 +4,15 @@ namespace App\Models;
 
 use App\Enums\CloseSource;
 use App\Enums\DayStatus;
+use App\Enums\FlagRefType;
 use Carbon\CarbonImmutable;
 use Database\Factories\AttendanceSessionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
@@ -34,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property bool $is_holiday
  * @property User $rep
  * @property ?DailyReport $report
+ * @property Collection<int, Flag> $flags
  */
 #[Fillable(['client_uuid', 'rep_id', 'work_date', 'planned_visits', 'started_at', 'start_lat', 'start_lng', 'start_accuracy_m', 'start_is_mock', 'ended_at', 'end_lat', 'end_lng', 'end_accuracy_m', 'end_is_mock', 'close_source', 'is_holiday'])]
 class AttendanceSession extends Model
@@ -44,7 +48,7 @@ class AttendanceSession extends Model
     /**
      * What `App\Http\Resources\AttendanceSessionResource` reads.
      */
-    public const array RELATIONS = ['rep', 'report'];
+    public const array RELATIONS = ['rep', 'report', 'flags.subject', 'flags.closer'];
 
     /** @var array<string, mixed> */
     protected $attributes = ['start_is_mock' => false, 'is_holiday' => false];
@@ -89,6 +93,14 @@ class AttendanceSession extends Model
     public function report(): HasOne
     {
         return $this->hasOne(DailyReport::class);
+    }
+
+    /**
+     * @return HasMany<Flag, $this>
+     */
+    public function flags(): HasMany
+    {
+        return $this->hasMany(Flag::class, 'ref_id')->where('ref_type', FlagRefType::AttendanceSession)->orderBy('id');
     }
 
     /**

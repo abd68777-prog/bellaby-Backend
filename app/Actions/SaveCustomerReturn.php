@@ -78,7 +78,7 @@ final readonly class SaveCustomerReturn
             $return->attachments()->sync($data['attachments'] ?? []);
             $return->recordAudit(AuditAction::CustomerReturnCreate, after: $return->auditSnapshot());
 
-            $managers = User::role(SystemRole::SalesManager->value, config()->string('auth.defaults.guard'))->whereNull('deactivated_at')->get();
+            $managers = User::role(SystemRole::SalesManager->value)->whereNull('deactivated_at')->get();
             Notification::send($managers, (new UserNotification(NotificationType::ReturnReported, $return->reference(), $return->id))->afterCommit());
 
             return $return;

@@ -242,7 +242,7 @@ final readonly class SaveAgentReturn
      */
     private function holdersOf(SystemRole $role): Collection
     {
-        return User::role($role->value, config()->string('auth.defaults.guard'))->whereNull('deactivated_at')->get();
+        return User::role($role->value)->whereNull('deactivated_at')->get();
     }
 
     private function refuseAsDecided(AgentReturn $return): never

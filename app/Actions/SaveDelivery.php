@@ -254,7 +254,7 @@ final readonly class SaveDelivery
             ]);
             $delivery->recordAudit(AuditAction::DeliveryReferDispute, after: ['dispute_id' => $dispute->id]);
 
-            $legal = User::role(SystemRole::Legal->value, config()->string('auth.defaults.guard'))->whereNull('deactivated_at')->get();
+            $legal = User::role(SystemRole::Legal->value)->whereNull('deactivated_at')->get();
             Notification::send($legal, (new UserNotification(NotificationType::DisputeReferred, $delivery->reference(), $dispute->id))->afterCommit());
 
             return $dispute;

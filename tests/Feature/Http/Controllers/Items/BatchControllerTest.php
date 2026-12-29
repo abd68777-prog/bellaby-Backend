@@ -14,6 +14,9 @@ use App\Models\Delegation;
 use App\Models\Item;
 use App\Models\RecallEvent;
 use App\Models\User;
+use App\Models\Visit;
+use App\Models\VisitItem;
+use App\Models\VisitPoint;
 use App\Notifications\UserNotification;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
@@ -217,6 +220,24 @@ class BatchControllerTest extends StockTestCase
             ->assertJsonPath('data.holders.1.in_transit', 4)
             ->assertJsonPath('data.customer_deliveries', [])
             ->assertJsonPath('data.batch.id', $this->milk->id);
+    }
+
+    public function test_the_trace_lists_what_visits_handed_out(): void
+    {
+        $rep = User::factory()->rep()->create(['name' => 'سامر']);
+        $point = VisitPoint::factory()->create(['name' => 'صيدلية الشفاء']);
+        $visit = fn (?string $endedAt): Visit => Visit::factory()->create(['rep_id' => $rep->id, 'visit_point_id' => $point->id, 'ended_at' => $endedAt]);
+        VisitItem::factory()->create(['visit_id' => $visit('2027-03-10 08:00:00')->id, 'batch_id' => $this->milk->id, 'quantity' => 3, 'after_suspension' => true]);
+        // Still in the bag: the visit runs.
+        VisitItem::factory()->create(['visit_id' => $visit(null)->id, 'batch_id' => $this->milk->id]);
+
+        $this->getJson(self::URL."/{$this->milk->id}/recall-trace")->assertOk()
+            ->assertJsonCount(1, 'data.visit_distributions')
+            ->assertJsonPath('data.visit_distributions.0.rep.name', 'سامر')
+            ->assertJsonPath('data.visit_distributions.0.visit_point_name', 'صيدلية الشفاء')
+            ->assertJsonPath('data.visit_distributions.0.quantity', 3)
+            ->assertJsonPath('data.visit_distributions.0.at', '2027-03-10T08:00:00Z')
+            ->assertJsonPath('data.visit_distributions.0.after_suspension', true);
     }
 
     public function test_the_trace_is_downloaded_as_a_sheet_and_a_pdf(): void

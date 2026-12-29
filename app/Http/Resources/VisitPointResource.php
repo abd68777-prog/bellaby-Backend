@@ -44,8 +44,7 @@ class VisitPointResource extends JsonResource
             'next_action' => $this->next_action,
             'my_last_visit_at' => $time($this->my_last_visit_at),
             'visits_count' => (int) $this->visits_count,
-            // Monitoring's flags have no table yet (BE-39).
-            'flag_id' => null,
+            'flag_id' => $this->flag_id,
             'customer' => $customer === null ? null : [
                 'id' => $customer->id,
                 'name' => $customer->name,

@@ -11,8 +11,10 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 
-final class StoreUpload
+final readonly class StoreUpload
 {
+    public function __construct(private AttachVisitPhoto $photos) {}
+
     /**
      * @throws ApiException When the file breaks the limits of its purpose.
      */
@@ -44,6 +46,10 @@ final class StoreUpload
             'size_bytes' => $file->getSize(),
             'visit_client_uuid' => $visitClientUuid,
         ]);
+
+        if ($purpose === UploadPurpose::VisitPhoto && $visitClientUuid !== null) {
+            $this->photos->handle($user->id, $visitClientUuid);
+        }
 
         if (in_array($mime, GenerateThumbnail::SUPPORTED_MIMES, true)) {
             GenerateThumbnail::dispatch($upload);

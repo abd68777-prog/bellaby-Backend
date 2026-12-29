@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\SettingGroup;
 use App\Models\AttendanceSession;
+use App\Models\Flag;
 use App\Models\Setting;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -36,11 +37,25 @@ class AttendanceSessionResource extends JsonResource
             'duration_minutes' => $this->durationMinutes(),
             'is_full_day' => $this->isFullDay($workdayHours),
             'is_holiday' => $this->is_holiday,
-            // Monitoring's flags have no table yet (BE-39).
-            'flags' => [],
+            'flags' => $this->flags->map(fn (Flag $flag): FlagResource => new FlagResource($flag, $this->flagRef()))->all(),
             'row_type' => 'SESSION',
             'day_status' => $this->dayStatus($workdayHours),
             'report_submitted' => $this->report !== null,
+        ];
+    }
+
+    /**
+     * How a flag about the day names it.
+     *
+     * @return array{title: string, owner: UserRefResource, occurred_at: string, fields: list<array{label: string, value: string}>}
+     */
+    private function flagRef(): array
+    {
+        return [
+            'title' => "دوام {$this->rep->name} — {$this->work_date}",
+            'owner' => new UserRefResource($this->rep),
+            'occurred_at' => $this->started_at->toIso8601ZuluString(),
+            'fields' => [],
         ];
     }
 }

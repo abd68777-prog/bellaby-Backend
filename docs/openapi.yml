@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.3.0
+  version: 4.4.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,18 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.4.0 (كانون الأول 2026)
+
+
+    - `POST /mobile/sync/push`: أضيف 422 لجسم غير صالح كله، ومعنى السجل الغائب عن `results` (يُعاد إرساله).
+
+    - `SyncItemResult`: `REJECTED` يشمل أيضًا أخطاء التحقق (`validation_failed`).
+
+    - مصدر فرق المخزون `WITHDRAW_HANDOVER`: سلّم المندوب أقل من المطلوب سحبه.
+
+    - `SyncPushRequest`: حدود أطوال النصوص وعدد الأسطر (`maxLength` و`maxItems`)؛ السجل الذي يتجاوزها يُرفض بـ `validation_failed`.
 
 
     ## تغييرات 4.3.0 (كانون الأول 2026)
@@ -8673,8 +8685,10 @@ paths:
     post:
       tags: [Mobile]
       summary: رفع السجلات المعلّقة (من أي إصدار)
-      description: لأي مستخدم مسجّل (النطاق على الخادم). client_uuid يمنع التكرار. الحد 100 سجل. 200 دائمًا مع نتيجة لكل سجل. فرق ساعة الجهاز عن الخادم
-        أكبر من `clock_skew_minutes` (الافتراضي 5) يرفع CLOCK_SKEW على كل سجلات هذه المزامنة ويعيد `clock_skew_detected = true` مع `clock_skew_minutes`.
+      description: 'لأي مستخدم مسجّل (النطاق على الخادم). client_uuid يمنع التكرار. الحد 100 سجل. 200 دائمًا مع نتيجة لكل سجل. فرق ساعة الجهاز عن الخادم
+        أكبر من `clock_skew_minutes` (الافتراضي 5) يرفع CLOCK_SKEW على كل سجلات هذه المزامنة ويعيد `clock_skew_detected = true` مع `clock_skew_minutes`. كل سجل يُعالَج وحده: المرفوض لا يُلغي غيره.
+        السجل الغائب عن `results` حدث فيه خطأ غير متوقع: يبقيه التطبيق ويعيد إرساله، ومعه كل ما يعتمد عليه (بـ`client_uuid`). 422 حين يكون
+        الجسم كله غير صالح: بلا `device_time_epoch_ms` أو `app_version`، أو سجل بلا `client_uuid` صالح.'
       security:
       - repAuth: []
       requestBody:
@@ -8703,6 +8717,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: []
   /mobile/home:
     get:
@@ -10189,7 +10204,7 @@ components:
         actual: {type: integer}
         source:
           type: string
-          enum: [STOCK_COUNT, OFFLINE_CONFLICT, WITHDRAW_ON_BEHALF, AGENT_RETURN]
+          enum: [STOCK_COUNT, OFFLINE_CONFLICT, WITHDRAW_ON_BEHALF, AGENT_RETURN, WITHDRAW_HANDOVER]
         ref_type: {type: string}
         ref_id: {type: integer}
         flag_id: {type: integer, nullable: true}
@@ -12330,7 +12345,7 @@ components:
       type: object
       properties:
         device_time_epoch_ms: {type: integer, format: int64, description: ساعة الجهاز لحظة الإرسال (epoch)}
-        app_version: {type: string}
+        app_version: {type: string, maxLength: 20}
         visit_points:
           type: array
           items:
@@ -12339,10 +12354,10 @@ components:
               client_uuid: {type: string, format: uuid}
               type_id: {type: integer}
               specialty_id: {type: integer, nullable: true}
-              name: {type: string}
+              name: {type: string, maxLength: 150}
               phone: {$ref: '#/components/schemas/Phone'}
               governorate_id: {type: integer}
-              address: {type: string}
+              address: {type: string, maxLength: 500}
               location: {$ref: '#/components/schemas/GeoPoint'}
               created_at_device: {type: string, format: date-time}
               duplicate_acknowledged_ids:
@@ -12358,7 +12373,7 @@ components:
               client_uuid: {type: string, format: uuid}
               started_at: {type: string, format: date-time}
               location: {$ref: '#/components/schemas/GeoPoint'}
-              planned_visits: {type: integer, minimum: 0, description: 'عدد الزيارات المخططة لليوم. الصفر مقبول ومعناه «دوام بلا زيارات مخططة»: لا يرفع
+              planned_visits: {type: integer, minimum: 0, maximum: 65535, description: 'عدد الزيارات المخططة لليوم. الصفر مقبول ومعناه «دوام بلا زيارات مخططة»: لا يرفع
                   علامة، ويُعدّ اليوم في مؤشر «تنفيذ المخطط» يومًا بلا خطة (لا يُحسب له نجاح ولا إخفاق).'}
             required: [client_uuid, started_at, location, planned_visits]
         transfer_receipts:
@@ -12389,36 +12404,39 @@ components:
                 nullable: true
               met: {type: boolean}
               not_met_reason_id: {type: integer}
-              met_person: {type: string}
+              met_person: {type: string, maxLength: 150}
               purpose_id: {type: integer}
               discussed_item_ids:
                 type: array
+                maxItems: 100
                 items: {type: integer}
               interest_level: {$ref: '#/components/schemas/InterestLevel'}
               samples:
                 type: array
+                maxItems: 50
                 items:
                   type: object
                   properties:
                     item_id: {type: integer}
                     batch_id: {type: integer}
-                    quantity: {type: integer, minimum: 1}
+                    quantity: {type: integer, minimum: 1, maximum: 100000}
                   required: [item_id, batch_id, quantity]
               promo_materials:
                 type: array
+                maxItems: 50
                 items:
                   type: object
                   properties:
                     item_id: {type: integer}
                     batch_id: {type: integer}
-                    quantity: {type: integer, minimum: 1}
+                    quantity: {type: integer, minimum: 1, maximum: 100000}
                   required: [item_id, batch_id, quantity]
               outcome_id: {type: integer}
-              custom_outcome: {type: string}
-              objections: {type: string}
+              custom_outcome: {type: string, maxLength: 500}
+              objections: {type: string, maxLength: 1000}
               follow_up_date: {type: string, format: date}
-              next_action: {type: string}
-              notes: {type: string}
+              next_action: {type: string, maxLength: 1000}
+              notes: {type: string, maxLength: 2000}
               has_photo: {type: boolean, description: 'الصورة تُرفع لاحقًا في طابور خلفي: `POST /uploads` بـ purpose=visit_photo و`visit_client_uuid`، بأي
                   ترتيب مع الـ push (الخادم يربطها بالزيارة متى وصلت)، فتصير photo_status=UPLOADED وتُغلق PHOTO_PENDING آليًا'}
               end_source:
@@ -12456,9 +12474,9 @@ components:
             properties:
               client_uuid: {type: string, format: uuid}
               session_client_uuid: {type: string, format: uuid}
-              top_result: {type: string}
-              top_problem: {type: string}
-              next_day_plan: {type: string}
+              top_result: {type: string, maxLength: 5000}
+              top_problem: {type: string, maxLength: 5000}
+              next_day_plan: {type: string, maxLength: 5000}
               submitted_at_device: {type: string, format: date-time}
               end_location:
                 type: object
@@ -12490,7 +12508,7 @@ components:
               client_uuid: {type: string, format: uuid}
               from: {type: string, format: date}
               to: {type: string, format: date}
-              reason: {type: string}
+              reason: {type: string, maxLength: 1000}
             required: [client_uuid, from, to]
         leave_cancellations:
           type: array
@@ -12508,7 +12526,7 @@ components:
             properties:
               client_uuid: {type: string, format: uuid}
               report_client_uuid: {type: string, format: uuid}
-              text: {type: string}
+              text: {type: string, maxLength: 2000}
             required: [client_uuid, report_client_uuid, text]
       required: [device_time_epoch_ms, app_version]
       description: 'الترتيب على الخادم: الجهات ← بدء الدوام ← الاستلامات ← الزيارات ← تسليمات السحب ← التقارير ← معلومات السوق ← الإجازات ← الملاحظات'
@@ -12523,7 +12541,7 @@ components:
         status:
           type: string
           enum: [CREATED, UPDATED, DUPLICATE, REJECTED]
-          description: 'كلها عدا REJECTED نجاح. REJECTED فقط لحالة المستند (الصرف الملغى، طلب السحب الملغى، الإجازة المقرَّرة). `transfer_already_received`
+          description: 'كلها عدا REJECTED نجاح. REJECTED لحالة المستند (الصرف الملغى، طلب السحب الملغى، الإجازة المقرَّرة) أو لسجل لا يُقبل (`validation_failed` برسالته). `transfer_already_received`
             يأتي مع status = DUPLICATE (نجاح: الصرف مستلم من قبل) ويُعامل مستلمًا بصمت.'
         id: {type: integer, nullable: true}
         flags:

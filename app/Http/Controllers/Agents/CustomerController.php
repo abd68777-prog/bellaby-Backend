@@ -24,8 +24,6 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class CustomerController extends Controller
 {
-    private const float SIMILAR_FROM = 0.6;
-
     private const int SUGGESTIONS = 3;
 
     private const string UNPAID = 'openDeliveries as unpaid_value';
@@ -78,7 +76,7 @@ class CustomerController extends Controller
             ->whereDoesntHave('customer')
             ->get()
             ->map(fn (VisitPoint $point): array => ['point' => $point, 'similarity' => ArabicName::similarity($name, $point->name)])
-            ->where('similarity', '>=', self::SIMILAR_FROM)
+            ->where('similarity', '>=', ArabicName::SIMILAR_FROM)
             ->sortByDesc('similarity')
             ->take(self::SUGGESTIONS);
 

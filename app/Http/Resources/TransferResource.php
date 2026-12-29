@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\TransferStatus;
+use App\Models\RejectedReceipt;
 use App\Models\SampleRequest;
 use App\Models\Transfer;
 use App\Models\TransferLine;
@@ -48,8 +49,11 @@ class TransferResource extends JsonResource
             'cancel_reason' => $this->cancel_reason,
             'hours_in_transit' => $this->status === TransferStatus::InTransit ? (int) $this->created_at->diffInHours(now()) : null,
             'sample_request_reference' => $this->sample_request_id === null ? null : SampleRequest::referenceOf($this->sample_request_id),
-            // The app's refused confirmations arrive with the sync (BE-37).
-            'rejected_receipts' => [],
+            'rejected_receipts' => $this->rejectedReceipts->map(fn (RejectedReceipt $receipt): array => [
+                'by' => new UserRefResource($receipt->user),
+                'attempted_at' => $receipt->attempted_at->toIso8601ZuluString(),
+                'received_at' => $receipt->received_at->toIso8601ZuluString(),
+            ])->all(),
         ];
     }
 }

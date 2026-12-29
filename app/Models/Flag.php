@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\FlagRefType;
+use App\Enums\FlagStatus;
+use App\Enums\FlagType;
+use Carbon\CarbonImmutable;
+use Database\Factories\FlagFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * Something monitoring should look into, raised by the system.
+ *
+ * @property int $id
+ * @property FlagType $type
+ * @property FlagStatus $status
+ * @property int $subject_user_id Whose record it is.
+ * @property FlagRefType $ref_type
+ * @property int $ref_id
+ * @property array<string, mixed> $details
+ * @property ?CarbonImmutable $due_at
+ * @property ?int $closed_by
+ * @property ?CarbonImmutable $closed_at
+ * @property ?string $note
+ * @property CarbonImmutable $created_at
+ * @property User $subject
+ * @property ?User $closer
+ */
+#[Fillable(['type', 'status', 'subject_user_id', 'ref_type', 'ref_id', 'details', 'due_at', 'closed_by', 'closed_at', 'note'])]
+class Flag extends Model
+{
+    /** @use HasFactory<FlagFactory> */
+    use HasFactory;
+
+    /**
+     * The permission that handling one takes.
+     */
+    public const string DECIDE = 'flags.decide';
+
+    /** @var array<string, mixed> */
+    protected $attributes = ['status' => 'OPEN'];
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function subject(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'subject_user_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function closer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'closed_by');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function casts(): array
+    {
+        return [
+            'type' => FlagType::class,
+            'status' => FlagStatus::class,
+            'ref_type' => FlagRefType::class,
+            'details' => 'array',
+            'due_at' => 'immutable_datetime',
+            'closed_at' => 'immutable_datetime',
+            'created_at' => 'immutable_datetime',
+        ];
+    }
+}

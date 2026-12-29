@@ -35,8 +35,7 @@ class EnsureAppVersionTest extends MobileTestCase
     {
         $this->getJson('/api/v1/mobile/config?app_version=1.0.0')->assertOk();
         $this->postJson('/api/v1/uploads')->assertUnprocessable();
-        // Not built yet (BE-37, second stage).
-        $this->postJson('/api/v1/mobile/sync/push')->assertStatus(Response::HTTP_NOT_IMPLEMENTED);
+        $this->postJson('/api/v1/mobile/sync/push')->assertUnprocessable();
     }
 
     public function test_an_updated_app_is_served_without_signing_in_again(): void

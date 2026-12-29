@@ -179,7 +179,7 @@ final readonly class SaveLeave
             return null;
         }
 
-        return User::role(SystemRole::Executive->value, config()->string('auth.defaults.guard'))->whereNull('deactivated_at')->orderBy('id')->first()
+        return User::role(SystemRole::Executive->value)->whereNull('deactivated_at')->orderBy('id')->first()
             ?? throw ValidationException::withMessages(['from' => __('validation.no_approver')]);
     }
 

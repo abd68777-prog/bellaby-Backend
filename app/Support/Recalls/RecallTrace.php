@@ -10,6 +10,8 @@ use App\Models\Batch;
 use App\Models\CustomerReturn;
 use App\Models\Delivery;
 use App\Models\Location;
+use App\Models\User;
+use App\Models\VisitItem;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -75,6 +77,29 @@ final class RecallTrace
             'quantity' => (int) $delivery->lines->sum('quantity'),
             'delivered_at' => $delivery->delivered_at,
         ])->values()->all();
+    }
+
+    /**
+     * Who handed the batch out on visits, the earliest first. It leaves the bag
+     * when a visit ends; a rejected one counts too, since the goods went.
+     *
+     * @return list<array{rep: User, visit_point_name: string, quantity: int, at: CarbonImmutable, after_suspension: bool}>
+     */
+    public function visitDistributions(Batch $batch): array
+    {
+        return VisitItem::query()
+            ->where('batch_id', $batch->id)
+            ->whereHas('visit', fn (Builder $visit) => $visit->whereNotNull('ended_at'))
+            ->with(['visit.rep', 'visit.visitPoint'])
+            ->get()
+            ->sortBy(fn (VisitItem $line): array => [$line->visit->ended_at, $line->id])
+            ->map(fn (VisitItem $line): array => [
+                'rep' => $line->visit->rep,
+                'visit_point_name' => $line->visit->visitPoint->name,
+                'quantity' => $line->quantity,
+                'at' => CarbonImmutable::instance($line->visit->ended_at ?? $line->visit->started_at),
+                'after_suspension' => $line->after_suspension,
+            ])->values()->all();
     }
 
     /**

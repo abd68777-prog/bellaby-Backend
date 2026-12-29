@@ -53,8 +53,18 @@ class Transfer extends Model
      */
     public const array RELATIONS = [
         'fromLocation.user', 'fromLocation.agent', 'toLocation.user', 'toLocation.agent',
-        'creator', 'receiver', 'canceller', 'lines.batch.item',
+        'creator', 'receiver', 'canceller', 'lines.batch.item', 'rejectedReceipts.user',
     ];
+
+    /**
+     * The app's confirmations that came after it was cancelled.
+     *
+     * @return HasMany<RejectedReceipt, $this>
+     */
+    public function rejectedReceipts(): HasMany
+    {
+        return $this->hasMany(RejectedReceipt::class)->orderBy('received_at')->orderBy('id');
+    }
 
     public function reference(): string
     {

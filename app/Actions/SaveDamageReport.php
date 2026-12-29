@@ -62,7 +62,7 @@ final readonly class SaveDamageReport
             $report->attachments()->sync($data['attachments'] ?? []);
             $report->recordAudit(AuditAction::DamageReportCreate, after: $report->auditSnapshot());
 
-            $managers = User::role(SystemRole::SalesManager->value, config()->string('auth.defaults.guard'))->whereNull('deactivated_at')->get();
+            $managers = User::role(SystemRole::SalesManager->value)->whereNull('deactivated_at')->get();
             Notification::send($managers, (new UserNotification(NotificationType::DamageReported, $report->reference(), $report->id))->afterCommit());
 
             return $report;

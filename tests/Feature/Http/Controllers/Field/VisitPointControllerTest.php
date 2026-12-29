@@ -3,6 +3,9 @@
 namespace Tests\Feature\Http\Controllers\Field;
 
 use App\Enums\AuditAction;
+use App\Enums\FlagRefType;
+use App\Enums\FlagStatus;
+use App\Enums\FlagType;
 use App\Enums\ListKey;
 use App\Enums\SystemRole;
 use App\Enums\UserType;
@@ -12,6 +15,7 @@ use App\Enums\VisitPointStatus;
 use App\Enums\VisitVerification;
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\Flag;
 use App\Models\Governorate;
 use App\Models\ListEntry;
 use App\Models\Role;
@@ -218,6 +222,28 @@ class VisitPointControllerTest extends StockTestCase
         $this->assertSame($keep->id, $customer->refresh()->visit_point_id);
         $this->assertDatabaseHas('audit_logs', ['action' => AuditAction::VisitPointMerge->value, 'entity_id' => $merge->id]);
         $this->assertDatabaseHas('audit_logs', ['action' => AuditAction::CustomerUpdate->value, 'entity_id' => $customer->id]);
+    }
+
+    public function test_merging_closes_the_flags_about_the_two(): void
+    {
+        $keep = $this->point(['name' => 'الأمل']);
+        $merge = $this->point(['name' => 'امل']);
+        $about = fn (VisitPoint $point, FlagType $type, array $details = []): Flag => Flag::factory()->create(
+            ['ref_type' => FlagRefType::VisitPoint, 'ref_id' => $point->id, 'type' => $type, 'details' => $details],
+        );
+        $twin = $about($keep, FlagType::DuplicatePoint, ['other_point_id' => $merge->id]);
+        $new = $about($merge, FlagType::NewVisitPoint);
+        $keptNew = $about($keep, FlagType::NewVisitPoint);
+        $this->withoutContractFields('data.reps');
+
+        $this->getJson(self::URL."/{$keep->id}")->assertOk()->assertJsonPath('data.flag_id', $twin->id);
+        $this->postJson(self::URL.'/merge', ['keep_id' => $keep->id, 'merge_id' => $merge->id])
+            ->assertOk()
+            ->assertJsonPath('data.flag_id', $keptNew->id);
+
+        $this->assertSame([FlagStatus::Confirmed, $this->monitoring->id], [$twin->refresh()->status, $twin->closed_by]);
+        $this->assertSame([FlagStatus::AutoCleared, null], [$new->refresh()->status, $new->due_at]);
+        $this->assertSame(FlagStatus::Open, $keptNew->refresh()->status);
     }
 
     public function test_two_points_with_customers_are_not_merged(): void

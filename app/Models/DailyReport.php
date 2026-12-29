@@ -20,8 +20,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $next_day_plan
  * @property CarbonImmutable $submitted_at_device
  * @property CarbonImmutable $received_at
+ * @property ?int $sync_batch_id
  */
-#[Fillable(['client_uuid', 'attendance_session_id', 'top_result', 'top_problem', 'next_day_plan', 'submitted_at_device', 'received_at'])]
+#[Fillable(['client_uuid', 'attendance_session_id', 'top_result', 'top_problem', 'next_day_plan', 'submitted_at_device', 'received_at', 'sync_batch_id'])]
 class DailyReport extends Model
 {
     /** @use HasFactory<DailyReportFactory> */

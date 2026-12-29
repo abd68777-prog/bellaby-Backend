@@ -8,6 +8,11 @@ namespace App\Support;
  */
 final class ArabicName
 {
+    /**
+     * From this similarity on, two names are shown as possibly one place.
+     */
+    public const float SIMILAR_FROM = 0.6;
+
     private const array LETTERS = ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ٱ' => 'ا', 'ى' => 'ي', 'ة' => 'ه'];
 
     public static function normalize(string $name): string

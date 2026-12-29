@@ -67,6 +67,11 @@ class User extends Authenticatable
     }
     use Notifiable;
 
+    /**
+     * The guard every role and permission is filed under.
+     */
+    public const string PERMISSION_GUARD = 'clerk';
+
     /** @var array<string, mixed> */
     protected $attributes = ['is_department_head' => false];
 
@@ -220,11 +225,12 @@ class User extends Authenticatable
 
     /**
      * Roles and permissions are shared by the `clerk` and `rep` guards; the
-     * package files them under one name.
+     * package files them under one name. Not the default guard of the config:
+     * a request of the app changes that to its own.
      */
     public function guardName(): string
     {
-        return config()->string('auth.defaults.guard');
+        return self::PERMISSION_GUARD;
     }
 
     /**

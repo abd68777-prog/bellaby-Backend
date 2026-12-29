@@ -4,15 +4,20 @@ namespace App\Actions;
 
 use App\Enums\AuditAction;
 use App\Enums\ErrorCode;
+use App\Enums\FlagRefType;
+use App\Enums\FlagStatus;
+use App\Enums\FlagType;
 use App\Enums\VisitPointDisabledReason;
 use App\Enums\VisitPointReviewState;
 use App\Enums\VisitPointStatus;
 use App\Enums\VisitVerification;
 use App\Exceptions\ApiException;
 use App\Models\Customer;
+use App\Models\Flag;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitPoint;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -88,6 +93,9 @@ final readonly class SaveVisitPoint
                 'disabled_note' => $note,
                 'merged_into_id' => $keep->id,
             ]));
+            $this->closeFlags($user, $keep, $merge, $note);
+            // What it shows changed, so the phones take it again.
+            $keep->touch();
 
             return $keep;
         }, self::ATTEMPTS);
@@ -167,6 +175,26 @@ final readonly class SaveVisitPoint
         $customer = $customers->firstWhere('visit_point_id', $merge->id);
 
         $customer?->audited(AuditAction::CustomerUpdate, fn () => $customer->update(['visit_point_id' => $keep->id]));
+    }
+
+    /**
+     * The merge says the two were one place, and leaves nothing to review about
+     * the one that went.
+     */
+    private function closeFlags(User $user, VisitPoint $keep, VisitPoint $merge, ?string $note): void
+    {
+        $open = fn () => Flag::query()->where(['ref_type' => FlagRefType::VisitPoint, 'status' => FlagStatus::Open]);
+
+        $open()
+            ->where('type', FlagType::DuplicatePoint)
+            ->where(fn (Builder $either) => $either
+                ->where('ref_id', $merge->id)
+                ->orWhere(fn (Builder $twin) => $twin->where('ref_id', $keep->id)->where('details->other_point_id', $merge->id)))
+            ->update(['status' => FlagStatus::Confirmed, 'closed_by' => $user->id, 'closed_at' => now(), 'note' => $note, 'due_at' => null]);
+
+        $open()
+            ->where(['type' => FlagType::NewVisitPoint, 'ref_id' => $merge->id])
+            ->update(['status' => FlagStatus::AutoCleared, 'closed_at' => now(), 'due_at' => null]);
     }
 
     private function refuse(string $field, string $message): never

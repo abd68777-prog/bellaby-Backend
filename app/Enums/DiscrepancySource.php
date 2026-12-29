@@ -8,4 +8,5 @@ enum DiscrepancySource: string
     case OfflineConflict = 'OFFLINE_CONFLICT';
     case WithdrawOnBehalf = 'WITHDRAW_ON_BEHALF';
     case AgentReturn = 'AGENT_RETURN';
+    case WithdrawHandover = 'WITHDRAW_HANDOVER';
 }
