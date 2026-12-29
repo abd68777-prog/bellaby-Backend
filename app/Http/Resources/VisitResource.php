@@ -8,6 +8,7 @@ use App\Models\Flag;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitItem;
+use App\Support\FlagRefs;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -67,7 +68,7 @@ class VisitResource extends JsonResource
             'verification_status' => $this->verification_status,
             // The representative is told where the visit stands, not what was
             // noticed about it.
-            'flags' => $viewer->type === UserType::Rep ? [] : $this->flags->map(fn (Flag $flag): FlagResource => new FlagResource($flag, $this->flagRef()))->all(),
+            'flags' => $viewer->type === UserType::Rep ? [] : $this->flags->map(fn (Flag $flag): FlagResource => new FlagResource($flag, app(FlagRefs::class)->ofVisit($this->resource)))->all(),
             'received_at' => $this->received_at?->toIso8601ZuluString(),
             'decided_by' => $this->decider === null ? null : new UserRefResource($this->decider),
             'decision_reason' => $this->decision_reason,
@@ -107,20 +108,5 @@ class VisitResource extends JsonResource
     private static function seesCosts(User $viewer): bool
     {
         return once(fn (): bool => ItemResource::seesUnitCosts($viewer));
-    }
-
-    /**
-     * How a flag about the visit names it.
-     *
-     * @return array{title: string, owner: UserRefResource, occurred_at: string, fields: list<array{label: string, value: string}>}
-     */
-    private function flagRef(): array
-    {
-        return [
-            'title' => $this->resource->flagTitle(),
-            'owner' => new UserRefResource($this->rep),
-            'occurred_at' => $this->started_at->toIso8601ZuluString(),
-            'fields' => [],
-        ];
     }
 }

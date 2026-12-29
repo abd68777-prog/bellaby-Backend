@@ -128,6 +128,12 @@ final readonly class VisitSync implements SyncHandler
             'photo_status' => $this->photoStatus($context, $visit, (bool) ($data['has_photo'] ?? false)),
         ])->save();
 
+        if ($visit->wasRecentlyCreated || $visit->wasChanged('visit_point_id')) {
+            // It may have been refused since it was read. Its new visit holds
+            // it from here on, so a later refusal finds the visit.
+            $point = VisitPoint::query()->sharedLock()->findOrFail($point->id);
+        }
+
         $visit->discussedItems()->sync(array_unique($data['discussed_item_ids'] ?? []));
         // Those sent while it ran give way to what it ended with.
         $visit->items()->delete();

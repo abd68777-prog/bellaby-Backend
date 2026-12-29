@@ -5,8 +5,6 @@ namespace App\Actions;
 use App\Enums\AuditAction;
 use App\Enums\DiscrepancySource;
 use App\Enums\ErrorCode;
-use App\Enums\FlagRefType;
-use App\Enums\FlagType;
 use App\Enums\NotificationType;
 use App\Enums\StockMovementKind;
 use App\Enums\StockMovementRefType;
@@ -31,7 +29,7 @@ final readonly class SaveWithdrawRequest
 {
     public function __construct(
         private StockLedger $ledger,
-        private RaiseFlag $flags,
+        private RecordDiscrepancy $discrepancies,
     ) {}
 
     /**
@@ -106,7 +104,7 @@ final readonly class SaveWithdrawRequest
                 $line->update(['actual_quantity' => $quantity]);
 
                 if ($quantity < $line->requested_quantity) {
-                    $this->recordShortfall($rep, $request, $line, $from, $quantity);
+                    $this->discrepancies->handle($rep, $from, $line->batch, $line->requested_quantity, $quantity, DiscrepancySource::WithdrawHandover, $request->id);
                     $short = true;
                 }
             }
@@ -141,7 +139,7 @@ final readonly class SaveWithdrawRequest
             $from = $rep->stockLocation()->firstOrFail();
             $differences = [];
 
-            $request->audited(AuditAction::WithdrawRequestConfirmOnBehalf, function () use ($user, $request, $actual, $from, &$differences): void {
+            $request->audited(AuditAction::WithdrawRequestConfirmOnBehalf, function () use ($user, $request, $actual, $rep, $from, &$differences): void {
                 // In batch order, like every other writer of several balances.
                 foreach ($request->lines->sortBy('batch_id') as $line) {
                     $quantity = $actual[$line->batch_id];
@@ -153,16 +151,7 @@ final readonly class SaveWithdrawRequest
                             'line' => $line,
                             'rep_balance' => $balance,
                             'actual' => $quantity,
-                            'discrepancy' => StockDiscrepancy::query()->create([
-                                'location_id' => $from->id,
-                                'item_id' => $line->batch->item_id,
-                                'batch_id' => $line->batch_id,
-                                'expected' => $balance,
-                                'actual' => $quantity,
-                                'source' => DiscrepancySource::WithdrawOnBehalf,
-                                'ref_type' => StockMovementRefType::WithdrawRequest->value,
-                                'ref_id' => $request->id,
-                            ]),
+                            'discrepancy' => $this->discrepancies->handle($rep, $from, $line->batch, $balance, $quantity, DiscrepancySource::WithdrawOnBehalf, $request->id),
                         ];
                     }
                 }
@@ -194,31 +183,6 @@ final readonly class SaveWithdrawRequest
         $balance = StockBalance::query()->where(['location_id' => $from->id, 'batch_id' => $line->batch_id])->lockForUpdate()->first();
 
         return ($balance === null ? 0 : $balance->on_hand - $balance->held) + $quantity;
-    }
-
-    private function recordShortfall(User $rep, WithdrawRequest $request, WithdrawRequestLine $line, Location $from, int $quantity): void
-    {
-        $discrepancy = StockDiscrepancy::query()->create([
-            'location_id' => $from->id,
-            'item_id' => $line->batch->item_id,
-            'batch_id' => $line->batch_id,
-            'expected' => $line->requested_quantity,
-            'actual' => $quantity,
-            'source' => DiscrepancySource::WithdrawHandover,
-            'ref_type' => StockMovementRefType::WithdrawRequest->value,
-            'ref_id' => $request->id,
-        ]);
-
-        $flag = $this->flags->handle($rep, FlagType::StockDiscrepancy, FlagRefType::StockDiscrepancy, $discrepancy->id, [
-            'item' => $line->batch->item->name,
-            'batch_no' => $line->batch->batch_no,
-            'expected' => $line->requested_quantity,
-            'actual' => $quantity,
-            'difference' => $quantity - $line->requested_quantity,
-            'source' => 'WITHDRAW',
-            'withdraw_request_id' => $request->id,
-        ]);
-        $discrepancy->update(['flag_id' => $flag->id]);
     }
 
     private function lockRequested(WithdrawRequest $request): WithdrawRequest

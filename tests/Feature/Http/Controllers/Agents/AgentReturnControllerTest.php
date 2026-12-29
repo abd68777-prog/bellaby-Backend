@@ -14,6 +14,7 @@ use App\Models\Agent;
 use App\Models\AgentReturn;
 use App\Models\Batch;
 use App\Models\Delegation;
+use App\Models\Flag;
 use App\Models\ListEntry;
 use App\Models\Location;
 use App\Models\StockBalance;
@@ -320,8 +321,24 @@ class AgentReturnControllerTest extends StockTestCase
         $this->assertSame([[10, 8], [5, 0]], $rows->map(fn (StockDiscrepancy $row): array => [$row->expected, $row->actual])->all());
         $this->assertSame([DiscrepancySource::AgentReturn, $this->store->id, $id], [$rows[0]->source, $rows[0]->location_id, $rows[0]->ref_id]);
 
+        $flags = Flag::query()->orderBy('id')->get();
+        $this->assertSame([$this->agentUser->id, 'AGENT_RETURN', $id, -2], [$flags[0]->subject_user_id, $flags[0]->details['source'], $flags[0]->details['agent_return_id'], $flags[0]->details['difference']]);
+        $this->assertSame($flags->modelKeys(), $rows->pluck('flag_id')->all());
+
         $this->signIn($this->logistics);
         $this->getJson('/api/v1/stock/discrepancies')->assertOk()->assertJsonPath('data.0.source', 'AGENT_RETURN');
+    }
+
+    public function test_a_difference_of_an_agent_without_an_account_is_recorded_without_a_flag(): void
+    {
+        $id = $this->approved([[$this->serum, 10]]);
+        $line = AgentReturn::query()->findOrFail($id)->lines()->sole()->id;
+        $this->agentUser->forceFill(['agent_id' => null])->save();
+
+        $this->receiveIt($id, [['line_id' => $line, 'actual_quantity' => 8]])->assertOk();
+
+        $this->assertNull(StockDiscrepancy::query()->sole()->flag_id);
+        $this->assertSame(0, Flag::query()->count());
     }
 
     public function test_the_received_quantities_are_checked(): void

@@ -20,7 +20,6 @@ use App\Models\AgentReturnLine;
 use App\Models\Batch;
 use App\Models\ListEntry;
 use App\Models\Location;
-use App\Models\StockDiscrepancy;
 use App\Models\User;
 use App\Notifications\UserNotification;
 use Illuminate\Database\Eloquent\Collection;
@@ -36,7 +35,10 @@ final readonly class SaveAgentReturn
 
     private const string RECALL = 'BATCH_RECALL';
 
-    public function __construct(private StockLedger $ledger) {}
+    public function __construct(
+        private StockLedger $ledger,
+        private RecordDiscrepancy $discrepancies,
+    ) {}
 
     /**
      * No stock is held: the agent may still use it until the return is approved.
@@ -164,16 +166,7 @@ final readonly class SaveAgentReturn
         $line->update(['received_quantity' => $arrived]);
 
         if ($arrived < $line->quantity) {
-            StockDiscrepancy::query()->create([
-                'location_id' => $store->id,
-                'item_id' => $line->batch->item_id,
-                'batch_id' => $line->batch_id,
-                'expected' => $line->quantity,
-                'actual' => $arrived,
-                'source' => DiscrepancySource::AgentReturn,
-                'ref_type' => StockMovementRefType::AgentReturn->value,
-                'ref_id' => $return->id,
-            ]);
+            $this->discrepancies->handle($store->agentUser, $store, $line->batch, $line->quantity, $arrived, DiscrepancySource::AgentReturn, $return->id);
         }
     }
 

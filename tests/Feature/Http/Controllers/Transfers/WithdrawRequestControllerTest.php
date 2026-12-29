@@ -6,11 +6,13 @@ use App\Actions\SetUserActivation;
 use App\Enums\AuditAction;
 use App\Enums\BatchStatus;
 use App\Enums\DiscrepancySource;
+use App\Enums\FlagType;
 use App\Enums\NotificationType;
 use App\Enums\StockMovementKind;
 use App\Enums\SystemRole;
 use App\Models\AuditLog;
 use App\Models\Batch;
+use App\Models\Flag;
 use App\Models\Location;
 use App\Models\StockBalance;
 use App\Models\StockDiscrepancy;
@@ -140,20 +142,23 @@ class WithdrawRequestControllerTest extends StockTestCase
         $id = $this->ask([[$this->serum, 30], [$this->flyer, 20]]);
         $this->closeAccount();
 
-        $this->confirm($id, [[$this->serum, 28], [$this->flyer, 0]])->assertOk()
+        $response = $this->confirm($id, [[$this->serum, 28], [$this->flyer, 0]])->assertOk()
             ->assertJsonPath('data.status', 'HANDED_OVER')
             ->assertJsonPath('data.confirmed_on_behalf', true)
             ->assertJsonPath('data.confirmed_by.id', $this->logistics->id)
             ->assertJsonPath('data.lines.*.actual_quantity', [28, 0])
             ->assertJsonPath('discrepancies.*.rep_balance', [30, 20])
-            ->assertJsonPath('discrepancies.*.difference', [-2, -20])
-            ->assertJsonPath('discrepancies.0.flag_id', null);
+            ->assertJsonPath('discrepancies.*.difference', [-2, -20]);
 
         $this->assertSame([2, 28, 20], [$this->onHand($this->bag, $this->serum), $this->onHand($this->warehouse, $this->serum), $this->onHand($this->bag, $this->flyer)]);
         $this->assertSame(1, StockMovement::query()->where('kind', StockMovementKind::Withdraw)->count());
         $saved = StockDiscrepancy::query()->orderBy('id')->get();
         $this->assertSame([DiscrepancySource::WithdrawOnBehalf, 30, 28, $id], [$saved[0]->source, $saved[0]->expected, $saved[0]->actual, $saved[0]->ref_id]);
         $this->assertCount(2, $saved);
+        $flags = Flag::query()->orderBy('id')->get();
+        $this->assertSame($flags->modelKeys(), $response->json('discrepancies.*.flag_id'));
+        $this->assertSame([$this->rep->id, FlagType::StockDiscrepancy, $saved[0]->id], [$flags[0]->subject_user_id, $flags[0]->type, $flags[0]->ref_id]);
+        $this->assertSame(['WITHDRAW', $id, -2], [$flags[0]->details['source'], $flags[0]->details['withdraw_request_id'], $flags[0]->details['difference']]);
     }
 
     public function test_a_balance_that_fell_meanwhile_goes_below_zero(): void

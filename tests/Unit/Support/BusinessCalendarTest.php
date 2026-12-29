@@ -65,6 +65,18 @@ class BusinessCalendarTest extends TestCase
         $this->assertSame('2026-11-26T21:00:00Z', $after('2026-11-25T21:00:00Z', 24));
     }
 
+    public function test_the_work_hours_between_two_instants_leave_out_the_days_off(): void
+    {
+        $between = fn (string $from, string $to): float => $this->calendar->workHoursBetween(CarbonImmutable::parse($from), CarbonImmutable::parse($to));
+
+        $this->assertSame(1.5, $between('2026-11-24T07:00:00Z', '2026-11-24T08:30:00Z'));
+        // 2026-11-27 is a Friday, and 2027-01-03 a holiday after a Saturday.
+        $this->assertSame(24.0, $between('2026-11-26T07:00:00Z', '2026-11-28T07:00:00Z'));
+        $this->assertSame(24.0, $between('2027-01-02T07:00:00Z', '2027-01-04T07:00:00Z'));
+        $this->assertSame(0.0, $between('2026-11-27T07:00:00Z', '2026-11-27T19:00:00Z'));
+        $this->assertSame(0.0, $between('2026-11-24T08:00:00Z', '2026-11-24T07:00:00Z'));
+    }
+
     public function test_a_month_spans_its_first_midnight_to_the_next_months(): void
     {
         $this->assertSame('2026-01-31T21:00:00Z', $this->calendar->startOfMonth('2026-02')->toIso8601ZuluString());

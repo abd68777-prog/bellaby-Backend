@@ -15,6 +15,7 @@ use App\Models\UnitCost;
 use App\Models\Upload;
 use App\Models\User;
 use App\Models\Visit;
+use App\Models\VisitPoint;
 use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -133,6 +134,15 @@ class SyncPushVisitTest extends SyncPushTestCase
     public function test_a_visit_to_a_point_monitoring_refused_is_flagged(): void
     {
         $point = $this->point(['status' => VisitPointStatus::Disabled, 'review_state' => VisitPointReviewState::Rejected]);
+
+        $this->assertSame('CREATED', $this->pushOne('visits', $this->visit($this->session, $point))['status']);
+        $this->assertSame(VisitVerification::Flagged, Visit::query()->sole()->verification_status);
+    }
+
+    public function test_a_visit_is_flagged_when_its_point_is_refused_while_it_arrives(): void
+    {
+        $point = $this->point();
+        Visit::creating(fn () => VisitPoint::query()->whereKey($point->id)->update(['review_state' => VisitPointReviewState::Rejected]));
 
         $this->assertSame('CREATED', $this->pushOne('visits', $this->visit($this->session, $point))['status']);
         $this->assertSame(VisitVerification::Flagged, Visit::query()->sole()->verification_status);

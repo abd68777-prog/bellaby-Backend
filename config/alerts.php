@@ -1,6 +1,7 @@
 <?php
 
 use App\Alerts\DailyReportRatingDueAlert;
+use App\Alerts\FlagDueSoonAlert;
 use App\Alerts\PaymentDueSoonAlert;
 use App\Alerts\PaymentDueTodayAlert;
 use App\Alerts\PaymentOverdueAlert;
@@ -24,6 +25,7 @@ return [
         PaymentDueTodayAlert::class,
         PaymentOverdueAlert::class,
         DailyReportRatingDueAlert::class,
+        FlagDueSoonAlert::class,
     ],
 
 ];

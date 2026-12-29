@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.7.0
+  version: 4.8.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,24 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.8.0 (كانون الأول 2026)
+
+
+    - `POST /qa-flags/{id}/decision`: المسموح حسب نوع العلامة مكتوب في وصف المسار، وغير المسموح 422 تحت `decision`.
+
+    - `GET /qa-flags` و`GET /qa-flags/subjects`: أضيف 422 لفلتر غير صالح. و`sort=subject` قد يعيد صفحة بأقل من `per_page`، فاعتمد `last_page` و`from` من `meta`.
+
+    - `GET /qa-flags/subjects`: تعريف الأعداد، والترتيب.
+
+    - `Flag`: `investigation_id` فارغ لمن لا يملك `investigations.view`، وتعريف `handling_work_hours`.
+
+    - علامة `STOCK_DISCREPANCY` تُرفع أيضًا على فروق الجرد المعتمد (على المكلَّف بالعدّ، وإلا فمنشئ الجرد) وإرجاع الوكيل والسحب بالنيابة. وكيل بلا حساب: `flag_id` فارغ.
+
+    - `POST /visit-points/{id}/reactivate`: زيارات الجهة المرفوضة التي لا سبب آخر لتعليمها تعود `OK`.
+
+    - إشعار `flag_due_soon`: يوميًا الساعة 8 بتوقيت دمشق، مرة لكل علامة مفتوحة بقي على مهلتها 24 ساعة عمل أو أقل، أو تجاوزتها.
 
 
     ## تغييرات 4.7.0 (كانون الأول 2026)
@@ -5385,7 +5403,8 @@ paths:
     post:
       tags: [Field]
       summary: إعادة تفعيل جهة معطّلة يدويًا أو مرفوضة
-      description: 'الصلاحية: `visit_points.manage`. لا تُعاد المدمجة. بسبب إلزامي. فعّالة أو مدمجة: 409 `invalid_status`. المرفوضة تعود ACCEPTED.'
+      description: 'الصلاحية: `visit_points.manage`. لا تُعاد المدمجة. بسبب إلزامي. فعّالة أو مدمجة: 409 `invalid_status`. المرفوضة تعود ACCEPTED، وتعود OK
+        زياراتها FLAGGED غير المقرَّرة التي لا علامة قائمة عليها.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -6045,7 +6064,8 @@ paths:
       tags: [Monitoring]
       summary: قائمة العلامات الموحّدة
       description: 'الصلاحية: `flags.view`. `sort`: `subject` (يجمع العلامات حسب الشخص: الأكثر علامات مفتوحة أولًا ثم الأحدث) أو `due_at` أو `-created_at`
-        (الافتراضي). التجميع بالشخص لا يقسم مجموعته بين صفحتين إلا إن تجاوزت per_page.'
+        (الافتراضي). التجميع بالشخص لا يقسم مجموعته بين صفحتين إلا إن تجاوزت per_page، فقد تأتي صفحة بأقل من per_page. العلامات المفتوحة تُعدّ كما في
+        /qa-flags/subjects. `due_at`: الأقرب أولًا، والمغلقة (بلا مهلة) آخرًا.'
       parameters:
       - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/PerPage'}
@@ -6089,14 +6109,16 @@ paths:
                       items: {$ref: '#/components/schemas/Flag'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [flags.view]
   /qa-flags/{id}/decision:
     post:
       tags: [Monitoring]
       summary: معالجة علامة
-      description: 'الصلاحية: `flags.decide`. علامات الزيارة عبر /visits/{id}/decision. NEW_VISIT_POINT: CLEARED قبول الجهة، CONFIRMED رفضها (تُعطَّل وتعود
-        زياراتها FLAGGED). DUPLICATE_POINT: بالدمج أو CLEARED «جهتان مختلفتان». ESCALATED يفتح ملف تحقيق. ليست OPEN: 409 `invalid_status` (مع من أغلقها
-        ومتى)، وقرار متزامن: 409 `already_decided`.'
+      description: 'الصلاحية: `flags.decide`. علامات الزيارة (`ref_type = visit`): هنا ESCALATED وحده وتبقى الزيارة FLAGGED، وغيره عبر /visits/{id}/decision.
+        NEW_VISIT_POINT: CLEARED قبول الجهة، CONFIRMED رفضها (تُعطَّل وتعود زياراتها غير المقرَّرة FLAGGED، وتُغلق علاماتها المفتوحة الأخرى AUTO_CLEARED)، ولا
+        ESCALATED لها. DUPLICATE_POINT: التأكيد بالدمج وحده، وهنا CLEARED «جهتان مختلفتان» أو ESCALATED. قرار غير مسموح للنوع: 422 تحت `decision`. ESCALATED
+        يفتح ملف تحقيق. ليست OPEN: 409 `invalid_status` (مع من أغلقها ومتى)، وقرار متزامن: 409 `already_decided`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -6166,8 +6188,10 @@ paths:
                         nearest_due_at: {type: string, format: date-time, nullable: true}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [flags.view]
-      description: 'الصلاحية: `flags.view`.'
+      description: 'الصلاحية: `flags.view`. `type` يحصر كل الأعداد. `status` يحدد من يظهر وما يعدّه `total_count`. أما `open_count` و`nearest_due_at` فمن
+        العلامات المفتوحة دائمًا. الترتيب: الأكثر علامات مفتوحة أولًا ثم الأحدث.'
   /qa-flags/{id}:
     get:
       tags: [Monitoring]
@@ -10948,8 +10972,8 @@ components:
           nullable: true
         closed_at: {type: string, format: date-time, nullable: true}
         note: {type: string, nullable: true}
-        investigation_id: {type: integer, nullable: true}
-        handling_work_hours: {type: number, nullable: true}
+        investigation_id: {type: integer, nullable: true, description: ملف التحقيق الذي فتحه التصعيد؛ null لمن لا يملك investigations.view}
+        handling_work_hours: {type: number, nullable: true, description: ساعات العمل من رفع العلامة إلى أن أغلقها شخص؛ null للمفتوحة ولما زال سببه}
         due_at: {type: string, format: date-time, nullable: true, description: نهاية مهلة المعالجة (flag_handling_work_hours = 72 ساعة عمل) للعلامة المفتوحة؛
             null بعد الإغلاق}
         closed_on_behalf_of:

@@ -12,7 +12,6 @@ use App\Enums\VisitEndSource;
 use App\Enums\VisitStatus;
 use App\Enums\VisitVerification;
 use App\Models\Concerns\Auditable;
-use App\Support\BusinessCalendar;
 use Carbon\CarbonImmutable;
 use Database\Factories\VisitFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -87,7 +86,7 @@ class Visit extends Model
      */
     public const array RELATIONS = [
         'rep', 'visitPoint.type', 'visitPoint.specialty', 'purpose', 'outcome', 'notMetReason',
-        'items.item', 'items.batch', 'discussedItems', 'flags.subject', 'flags.closer', 'photos', 'decider',
+        'items.item', 'items.batch', 'discussedItems', 'flags.subject', 'flags.closer', 'flags.investigation', 'photos', 'decider',
     ];
 
     /** @var array<string, mixed> */
@@ -130,16 +129,6 @@ class Visit extends Model
     public function durationMinutes(): ?int
     {
         return $this->ended_at === null ? null : (int) $this->started_at->diffInMinutes($this->ended_at);
-    }
-
-    /**
-     * How a flag about the visit names it, by the business day it started.
-     */
-    public function flagTitle(): string
-    {
-        $day = app(BusinessCalendar::class)->dateOf($this->started_at->toImmutable());
-
-        return "زيارة {$this->visitPoint->name} — {$day}";
     }
 
     /**

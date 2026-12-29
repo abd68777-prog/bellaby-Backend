@@ -4,13 +4,10 @@ namespace App\Actions;
 
 use App\Enums\BatchStatus;
 use App\Enums\DiscrepancySource;
-use App\Enums\FlagRefType;
-use App\Enums\FlagType;
 use App\Enums\StockMovementKind;
 use App\Enums\StockMovementRefType;
 use App\Models\Location;
 use App\Models\StockBalance;
-use App\Models\StockDiscrepancy;
 use App\Models\UnitCost;
 use App\Models\User;
 use App\Models\Visit;
@@ -29,7 +26,7 @@ final readonly class FinishVisit
     public function __construct(
         private StockLedger $ledger,
         private BusinessCalendar $calendar,
-        private RaiseFlag $flags,
+        private RecordDiscrepancy $discrepancies,
     ) {}
 
     public function handle(User $rep, Visit $visit): void
@@ -68,25 +65,6 @@ final readonly class FinishVisit
         }
 
         $expected = max(0, $left + $line->quantity);
-        $discrepancy = StockDiscrepancy::query()->create([
-            'location_id' => $bag->id,
-            'item_id' => $line->item_id,
-            'batch_id' => $line->batch_id,
-            'expected' => $expected,
-            'actual' => $line->quantity,
-            'source' => DiscrepancySource::OfflineConflict,
-            'ref_type' => StockMovementRefType::Visit->value,
-            'ref_id' => $visit->id,
-        ]);
-
-        $flag = $this->flags->handle($rep, FlagType::StockDiscrepancy, FlagRefType::StockDiscrepancy, $discrepancy->id, [
-            'item' => $line->batch->item->name,
-            'batch_no' => $line->batch->batch_no,
-            'expected' => $expected,
-            'actual' => $line->quantity,
-            'difference' => $line->quantity - $expected,
-            'source' => 'SYNC',
-        ]);
-        $discrepancy->update(['flag_id' => $flag->id]);
+        $this->discrepancies->handle($rep, $bag, $line->batch, $expected, $line->quantity, DiscrepancySource::OfflineConflict, $visit->id);
     }
 }

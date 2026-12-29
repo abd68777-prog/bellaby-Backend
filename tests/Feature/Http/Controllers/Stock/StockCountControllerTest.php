@@ -15,6 +15,7 @@ use App\Models\AuditLog;
 use App\Models\Batch;
 use App\Models\Delegation;
 use App\Models\DeviceChangeRequest;
+use App\Models\Flag;
 use App\Models\Location;
 use App\Models\StockBalance;
 use App\Models\StockCount;
@@ -215,6 +216,24 @@ class StockCountControllerTest extends StockTestCase
         $this->assertSame(StockDiscrepancy::query()->orderBy('id')->pluck('id')->all(), $response->json('data.discrepancy_ids'));
         $this->assertSame([100, 90, DiscrepancySource::StockCount], array_values(StockDiscrepancy::query()->where('batch_id', $this->serum->id)->sole()->only(['expected', 'actual', 'source'])));
         $this->assertSame(1, AuditLog::query()->where('action', AuditAction::StockCountApprove)->count());
+    }
+
+    public function test_a_difference_is_flagged_on_who_counted_else_on_who_opened_the_count(): void
+    {
+        $assigned = $this->submitted([[$this->serum, 90]], ['assigned_to' => $this->worker->id]);
+        $this->signIn($this->executive);
+        $this->postJson(self::URL."/{$assigned->id}/approve")->assertOk();
+        $this->signIn($this->logistics);
+        $open = $this->submitted([[$this->serum, 95]]);
+        $this->signIn($this->executive);
+        $this->postJson(self::URL."/{$open->id}/approve")->assertOk();
+
+        [$first, $second] = Flag::query()->orderBy('id')->get()->all();
+        $this->assertSame([$this->worker->id, $this->logistics->id], [$first->subject_user_id, $second->subject_user_id]);
+        $this->assertSame(['COUNT', $assigned->id, -10], [$first->details['source'], $first->details['count_id'], $first->details['difference']]);
+        // More than the books say is a difference too.
+        $this->assertSame(5, $second->details['difference']);
+        $this->assertSame([$first->id, $second->id], StockDiscrepancy::query()->orderBy('id')->pluck('flag_id')->all());
     }
 
     public function test_only_the_difference_moves_when_stock_left_after_the_count(): void

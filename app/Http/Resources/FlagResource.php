@@ -3,18 +3,23 @@
 namespace App\Http\Resources;
 
 use App\Models\Flag;
+use App\Models\Investigation;
+use App\Models\User;
+use App\Support\FlagRefs;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * The contract's `Flag`. Needs `subject` and `closer` loaded.
+ * The contract's `Flag`. Needs `Flag::RELATIONS` loaded.
  *
  * @mixin Flag
+ *
+ * @phpstan-import-type FlagRef from FlagRefs
  */
 class FlagResource extends JsonResource
 {
     /**
-     * @param  array{title: string, owner: ?UserRefResource, occurred_at: ?string, fields: list<array{label: string, value: string}>}  $ref  A summary of the record the flag is about.
+     * @param  FlagRef  $ref  A summary of the record the flag is about.
      */
     public function __construct(Flag $flag, private readonly array $ref)
     {
@@ -38,12 +43,21 @@ class FlagResource extends JsonResource
             'closed_by' => $this->closer === null ? null : new UserRefResource($this->closer),
             'closed_at' => $this->closed_at?->toIso8601ZuluString(),
             'note' => $this->note,
-            // The last three have nothing until monitoring handles flags (BE-39).
-            'investigation_id' => null,
-            'handling_work_hours' => null,
+            'investigation_id' => self::seesInvestigations($request->user()) ? $this->investigation?->id : null,
+            'handling_work_hours' => $this->resource->handlingWorkHours(),
             'due_at' => $this->due_at?->toIso8601ZuluString(),
+            // Handling flags is not delegated.
             'closed_on_behalf_of' => null,
             'ref' => $this->ref,
         ];
+    }
+
+    /**
+     * That there is a file is told only to those who may know of the files.
+     * Asked once for the whole list, as a check may look for a delegation.
+     */
+    private static function seesInvestigations(User $viewer): bool
+    {
+        return once(fn (): bool => $viewer->can(Investigation::VIEW));
     }
 }

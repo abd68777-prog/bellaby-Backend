@@ -6,6 +6,8 @@ use App\Enums\FlagRefType;
 use App\Enums\FlagStatus;
 use App\Enums\FlagType;
 use App\Enums\VisitVerification;
+use App\Models\Concerns\Auditable;
+use App\Support\BusinessCalendar;
 use Carbon\CarbonImmutable;
 use Database\Factories\FlagFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -13,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Something monitoring should look into, raised by the system.
@@ -32,10 +35,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable $created_at
  * @property User $subject
  * @property ?User $closer
+ * @property ?Investigation $investigation
  */
 #[Fillable(['type', 'status', 'subject_user_id', 'ref_type', 'ref_id', 'occurrence', 'details', 'due_at', 'closed_by', 'closed_at', 'note'])]
 class Flag extends Model
 {
+    use Auditable;
+
     /** @use HasFactory<FlagFactory> */
     use HasFactory;
 
@@ -43,6 +49,16 @@ class Flag extends Model
      * The permission that handling one takes.
      */
     public const string DECIDE = 'flags.decide';
+
+    /**
+     * What `App\Http\Resources\FlagResource` reads.
+     */
+    public const array RELATIONS = ['subject', 'closer', 'investigation'];
+
+    /**
+     * How long before its deadline a flag is near it.
+     */
+    private const int NEAR_WORK_HOURS = 8;
 
     /** @var array<string, mixed> */
     protected $attributes = ['status' => 'OPEN'];
@@ -87,6 +103,27 @@ class Flag extends Model
     }
 
     /**
+     * Those still open with little of their time left, or none.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeNearDeadline(Builder $query): void
+    {
+        $query->where('status', FlagStatus::Open)->where('due_at', '<=', app(BusinessCalendar::class)->addWorkHours(now(), self::NEAR_WORK_HOURS));
+    }
+
+    /**
+     * The work hours it waited for whoever closed it. Null while it is open, or
+     * when what raised it went away by itself.
+     */
+    public function handlingWorkHours(): ?float
+    {
+        return $this->closed_by === null || $this->closed_at === null
+            ? null
+            : round(app(BusinessCalendar::class)->workHoursBetween($this->created_at, $this->closed_at), 1);
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function subject(): BelongsTo
@@ -100,6 +137,24 @@ class Flag extends Model
     public function closer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'closed_by');
+    }
+
+    /**
+     * The file that escalating it opened.
+     *
+     * @return HasOne<Investigation, $this>
+     */
+    public function investigation(): HasOne
+    {
+        return $this->hasOne(Investigation::class, 'opened_from_flag_id');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function auditSnapshot(): array
+    {
+        return $this->only(['type', 'status', 'subject_user_id', 'ref_type', 'ref_id', 'closed_at', 'note']);
     }
 
     /**

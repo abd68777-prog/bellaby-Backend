@@ -18,7 +18,6 @@ use App\Models\StockBalance;
 use App\Models\StockCount;
 use App\Models\StockCountLine;
 use App\Models\StockCountReturn;
-use App\Models\StockDiscrepancy;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Notifications\UserNotification;
@@ -35,7 +34,10 @@ final readonly class SaveStockCount
 {
     private const string APPROVE = 'stock_counts.approve';
 
-    public function __construct(private StockLedger $ledger) {}
+    public function __construct(
+        private StockLedger $ledger,
+        private RecordDiscrepancy $discrepancies,
+    ) {}
 
     /**
      * @param  array{location_id: int|string, assigned_to?: int|string|null, note?: ?string}  $data  Validated.
@@ -304,16 +306,8 @@ final readonly class SaveStockCount
             $user,
         );
 
-        StockDiscrepancy::query()->create([
-            'location_id' => $count->location_id,
-            'item_id' => $line->batch->item_id,
-            'batch_id' => $line->batch_id,
-            'expected' => $line->expected_qty,
-            'actual' => $line->actual_qty,
-            'source' => DiscrepancySource::StockCount,
-            'ref_type' => StockMovementRefType::StockCount->value,
-            'ref_id' => $count->id,
-        ]);
+        // A warehouse has no holder: whoever counted it answers for the figures.
+        $this->discrepancies->handle($count->assignee ?? $count->creator, $count->location, $line->batch, $line->expected_qty, $line->actual_qty, DiscrepancySource::StockCount, $count->id);
     }
 
     /**

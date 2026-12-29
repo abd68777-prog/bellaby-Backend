@@ -32,6 +32,8 @@ final readonly class SaveVisitPoint
      */
     private const int ATTEMPTS = 3;
 
+    public function __construct(private UnflagVisit $unflag) {}
+
     /**
      * @param  array<string, mixed>  $data  Validated; only what changes.
      *
@@ -131,8 +133,9 @@ final readonly class SaveVisitPoint
     }
 
     /**
-     * Brings back a point that was rejected or disabled by hand. A merged one
-     * stays with the point it went into.
+     * Brings back a point that was rejected or disabled by hand, and with it
+     * the visits that waited only because of it. A merged one stays with the
+     * point it went into.
      *
      * @throws ApiException
      */
@@ -158,6 +161,12 @@ final readonly class SaveVisitPoint
                 'review_state' => $point->review_state === VisitPointReviewState::Rejected ? VisitPointReviewState::Accepted : $point->review_state,
             ]);
             $point->recordAudit(AuditAction::VisitPointReactivate, $before, [...$point->auditSnapshot(), 'reason' => $reason]);
+
+            $point->visits()
+                ->where('verification_status', VisitVerification::Flagged)
+                ->whereNull('decided_at')
+                ->lockForUpdate()
+                ->eachById(fn (Visit $visit) => $this->unflag->handle($visit->setRelation('visitPoint', $point)));
 
             return $point;
         });

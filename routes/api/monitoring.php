@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Monitoring\FlagController;
 use App\Http\Controllers\NotImplementedController;
 use Illuminate\Support\Facades\Route;
 
@@ -11,8 +12,8 @@ Route::middleware('auth:clerk')->group(function (): void {
     Route::post('/investigations/{id}/complete-stage', NotImplementedController::class)->middleware('permission:investigations.manage');
     Route::post('/investigations/{id}/decision', NotImplementedController::class)->middleware('permission:investigations.decide');
     Route::post('/investigations/{id}/submit-for-decision', NotImplementedController::class)->middleware('permission:investigations.manage');
-    Route::get('/qa-flags', NotImplementedController::class)->middleware('permission:flags.view');
-    Route::get('/qa-flags/subjects', NotImplementedController::class)->middleware('permission:flags.view');
-    Route::get('/qa-flags/{id}', NotImplementedController::class)->middleware('permission:flags.view');
-    Route::post('/qa-flags/{id}/decision', NotImplementedController::class)->middleware('permission:flags.decide');
+    Route::get('/qa-flags', [FlagController::class, 'index'])->middleware('permission:flags.view');
+    Route::get('/qa-flags/subjects', [FlagController::class, 'subjects'])->middleware('permission:flags.view');
+    Route::get('/qa-flags/{id}', [FlagController::class, 'show'])->whereNumber('id')->middleware('permission:flags.view');
+    Route::post('/qa-flags/{id}/decision', [FlagController::class, 'decide'])->whereNumber('id')->middleware('permission:flags.decide');
 });

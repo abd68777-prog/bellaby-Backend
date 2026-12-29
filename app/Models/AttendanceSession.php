@@ -50,7 +50,7 @@ class AttendanceSession extends Model
     /**
      * What `App\Http\Resources\AttendanceSessionResource` reads.
      */
-    public const array RELATIONS = ['rep', 'report', 'flags.subject', 'flags.closer'];
+    public const array RELATIONS = ['rep', 'report', 'flags.subject', 'flags.closer', 'flags.investigation'];
 
     /** @var array<string, mixed> */
     protected $attributes = ['start_is_mock' => false, 'is_holiday' => false];

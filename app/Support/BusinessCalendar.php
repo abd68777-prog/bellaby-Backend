@@ -42,6 +42,14 @@ final readonly class BusinessCalendar
     }
 
     /**
+     * The hour (H:i) an instant falls on.
+     */
+    public function timeOf(DateTimeInterface $instant): string
+    {
+        return $this->local($instant)->format('H:i');
+    }
+
+    /**
      * The business month (Y-m) an instant falls in.
      */
     public function monthOf(DateTimeInterface $instant): string
@@ -126,6 +134,26 @@ final readonly class BusinessCalendar
 
             $moment = $nextDay;
         }
+    }
+
+    /**
+     * The work hours that pass from one instant to a later one, counted as
+     * `addWorkHours()` counts them.
+     */
+    public function workHoursBetween(DateTimeInterface $from, DateTimeInterface $to): float
+    {
+        $end = $to->getTimestamp();
+        $seconds = 0;
+
+        for ($moment = $this->local($from); $moment->getTimestamp() < $end; $moment = $nextDay) {
+            $nextDay = $moment->startOfDay()->addDay();
+
+            if ($this->isWorkDay($moment)) {
+                $seconds += min($nextDay->getTimestamp(), $end) - $moment->getTimestamp();
+            }
+        }
+
+        return $seconds / 3600;
     }
 
     /**
