@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.8.0
+  version: 4.9.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -40,12 +40,30 @@ info:
     الدخول لا تُرفض.
 
 
+    ## تغييرات 4.9.0 (كانون الأول 2026)
+
+
+    - `GET /notifications`: معنى `unread` و`unread_count` والترتيب، وأضيف 422 لفلتر غير صالح.
+
+    - `POST /notifications/{id}/read`: أضيف 404، والإعادة لا تغيّر `read_at`.
+
+    - إشعار `transfer_unconfirmed`: يوميًا الساعة 8 بتوقيت دمشق، مرة لكل صرف بالطريق بلغ `transfer_unconfirmed_alert_hours`، للوجستي.
+
+    - إشعار `expiry_alert`: يوميًا الساعة 8، مرة لكل دفعة لها رصيد وتنتهي خلال `expiry_alert_days` أو انتهت. يصل الوكيل عن رصيده، واللوجستي عن المستودعات وعهدة المندوبين.
+
+    - إشعار `low_stock`: يوميًا الساعة 8، للوجستي، مرة كلما نزل الصنف تحت حده الأدنى (بحسب `since` في `GET /stock/low-stock`).
+
+    - إشعار `security_event`: فورًا إلى IT عند محاولة من بريد غير مضاف أو جهاز غير مربوط. المحاولة نفسها مرة في الساعة، و`BLOCKED_ATTEMPT` بلا إشعار.
+
+    - تصحيح لملاحظات 4.8.0: `meta` لا يحمل `from`، فالاعتماد في `sort=subject` على `last_page` و`links.next`.
+
+
     ## تغييرات 4.8.0 (كانون الأول 2026)
 
 
     - `POST /qa-flags/{id}/decision`: المسموح حسب نوع العلامة مكتوب في وصف المسار، وغير المسموح 422 تحت `decision`.
 
-    - `GET /qa-flags` و`GET /qa-flags/subjects`: أضيف 422 لفلتر غير صالح. و`sort=subject` قد يعيد صفحة بأقل من `per_page`، فاعتمد `last_page` و`from` من `meta`.
+    - `GET /qa-flags` و`GET /qa-flags/subjects`: أضيف 422 لفلتر غير صالح. و`sort=subject` قد يعيد صفحة بأقل من `per_page`، فاعتمد `last_page` من `meta` و`links.next`.
 
     - `GET /qa-flags/subjects`: تعريف الأعداد، والترتيب.
 
@@ -8903,8 +8921,9 @@ paths:
                     unread_count: {type: integer}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: []
-      description: لأي مستخدم مسجّل (النطاق على الخادم).
+      description: 'لأي مستخدم مسجّل، إشعاراته وحده. الأحدث أولًا. `unread=true` غير المقروء، و`unread=false` المقروء، وبدونه الكل. `unread_count` كل غير المقروء مهما كان الفلتر.'
   /notifications/{id}/read:
     post:
       tags: [System]
@@ -8921,8 +8940,9 @@ paths:
         '204': {description: تم}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
       x-permissions: []
-      description: لأي مستخدم مسجّل (النطاق على الخادم).
+      description: 'لأي مستخدم مسجّل، إشعاراته وحده (إشعار غيره 404). المقروء مسبقًا: 204 ويبقى `read_at` الأول.'
   /notifications/read-all:
     post:
       tags: [System]

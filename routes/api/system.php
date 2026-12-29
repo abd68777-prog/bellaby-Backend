@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Notifications\NotificationController;
 use App\Http\Controllers\NotImplementedController;
 use App\Http\Controllers\Uploads\UploadController;
 use Illuminate\Support\Facades\Route;
@@ -11,8 +12,8 @@ Route::middleware('auth:clerk')->group(function (): void {
 });
 
 Route::middleware('auth:clerk,rep')->group(function (): void {
-    Route::get('/notifications', NotImplementedController::class);
-    Route::post('/notifications/read-all', NotImplementedController::class);
-    Route::post('/notifications/{id}/read', NotImplementedController::class);
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::post('/notifications/read-all', [NotificationController::class, 'readAll']);
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'read']);
     Route::post('/uploads', [UploadController::class, 'store']);
 });

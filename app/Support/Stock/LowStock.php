@@ -20,7 +20,7 @@ final readonly class LowStock
     public function __construct(private BusinessCalendar $calendar) {}
 
     /**
-     * @return list<array<string, mixed>>
+     * @return list<array{item: ItemRefResource, warehouse_quantity: int, min_stock: ?int, since: string}>
      */
     public function alerts(): array
     {

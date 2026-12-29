@@ -4,9 +4,12 @@ namespace Tests\Feature\Auth;
 
 use App\Enums\BlockType;
 use App\Enums\SecurityEventKind;
+use App\Enums\SystemRole;
 use App\Models\Block;
+use App\Models\SecurityEvent;
 use App\Models\User;
 use Clerk\Backend\Helpers\Jwks\TokenTypes;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -28,6 +31,9 @@ class AuthenticateClerkUserTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Security events are told to the holders of a permission.
+        $this->seed(RolesAndPermissionsSeeder::class);
 
         $this->clerk = new ClerkInstance;
 
@@ -73,6 +79,25 @@ class AuthenticateClerkUserTest extends TestCase
             'ip' => '127.0.0.1',
             'handled_at' => null,
         ]);
+    }
+
+    public function test_it_is_told_of_a_refused_attempt_once_unless_a_block_refused_it(): void
+    {
+        $it = User::factory()->withRole(SystemRole::It)->create();
+        $left = User::factory()->withRole(SystemRole::It)->create(['deactivated_at' => now()]);
+        $other = User::factory()->withRole(SystemRole::Executive)->create();
+        Block::factory()->create(['type' => BlockType::Email, 'value' => 'blocked@example.com']);
+        $this->clerk->addUser('user_1', 'stranger@example.com');
+        $this->clerk->addUser('user_2', 'blocked@example.com');
+
+        foreach (['user_1', 'user_1', 'user_2'] as $account) {
+            $this->send($this->clerk->token($account))->assertForbidden();
+        }
+
+        $told = $it->notifications()->sole();
+        $event = SecurityEvent::query()->where('kind', SecurityEventKind::UnknownEmail)->sole();
+        $this->assertSame(['security_event', $event->id, 'بريد غير مضاف: stranger@example.com'], [$told->type, $told->data['ref_id'], $told->data['body']]);
+        $this->assertSame([0, 0], [$left->notifications()->count(), $other->notifications()->count()]);
     }
 
     public function test_an_unverified_email_never_opens_the_account_that_has_it(): void

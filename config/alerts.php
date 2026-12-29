@@ -1,10 +1,13 @@
 <?php
 
 use App\Alerts\DailyReportRatingDueAlert;
+use App\Alerts\ExpiryAlert;
 use App\Alerts\FlagDueSoonAlert;
+use App\Alerts\LowStockAlert;
 use App\Alerts\PaymentDueSoonAlert;
 use App\Alerts\PaymentDueTodayAlert;
 use App\Alerts\PaymentOverdueAlert;
+use App\Alerts\TransferUnconfirmedAlert;
 
 return [
 
@@ -26,6 +29,9 @@ return [
         PaymentOverdueAlert::class,
         DailyReportRatingDueAlert::class,
         FlagDueSoonAlert::class,
+        TransferUnconfirmedAlert::class,
+        ExpiryAlert::class,
+        LowStockAlert::class,
     ],
 
 ];

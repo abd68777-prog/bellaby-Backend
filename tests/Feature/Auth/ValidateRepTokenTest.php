@@ -7,6 +7,7 @@ use App\Enums\SecurityEventKind;
 use App\Models\Block;
 use App\Models\Device;
 use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -19,6 +20,9 @@ class ValidateRepTokenTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Security events are told to the holders of a permission.
+        $this->seed(RolesAndPermissionsSeeder::class);
 
         Route::middleware(['api', 'auth:rep'])
             ->get('/api/v1/rep-test', fn (Request $request) => ['id' => $request->user()->id]);
