@@ -180,7 +180,7 @@ class StockCountControllerTest extends StockTestCase
         $count = $this->open();
 
         // The contract describes the code, but lists no 422 for the operation.
-        $this->withoutContractCheck()->postJson(self::URL."/{$count->id}/submit")
+        $this->postJson(self::URL."/{$count->id}/submit")
             ->assertUnprocessable()
             ->assertJsonPath('code', 'count_has_no_lines');
     }
@@ -270,7 +270,7 @@ class StockCountControllerTest extends StockTestCase
         $this->move($this->serum, $this->warehouse, $this->store, 40);
         $this->signIn($this->executive);
 
-        $this->withoutContractCheck()->postJson(self::URL."/{$count->id}/approve")->assertUnprocessable()->assertJsonPath('code', 'insufficient_stock');
+        $this->postJson(self::URL."/{$count->id}/approve")->assertUnprocessable()->assertJsonPath('code', 'insufficient_stock');
 
         $this->assertSame([60, 50], [$this->onHand($this->serum), $this->onHand($this->cream)]);
         $this->assertSame('SUBMITTED', $count->refresh()->status->value);
@@ -296,7 +296,7 @@ class StockCountControllerTest extends StockTestCase
             ->assertJsonPath('reason', 'أعد العدّ');
 
         $this->signIn($this->worker);
-        $this->withoutContractCheck()->postJson(self::URL."/{$count->id}/submit")->assertJsonPath('code', 'count_has_no_lines');
+        $this->postJson(self::URL."/{$count->id}/submit")->assertJsonPath('code', 'count_has_no_lines');
         $this->line($count, $this->serum, 99)->assertCreated();
         $this->postJson(self::URL."/{$count->id}/submit")->assertOk();
         $this->signIn($this->executive);

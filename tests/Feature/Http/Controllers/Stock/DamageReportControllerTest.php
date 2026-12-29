@@ -268,7 +268,7 @@ class DamageReportControllerTest extends StockTestCase
         $this->serum->forceFill(['status' => BatchStatus::Suspended])->save();
         $this->signIn(User::factory()->withRole(SystemRole::Executive)->create());
 
-        $this->withoutContractCheck()->getJson("/api/v1/batches/{$this->serum->id}/recall-trace")->assertOk()
+        $this->getJson("/api/v1/batches/{$this->serum->id}/recall-trace")->assertOk()
             ->assertJsonPath('data.holders.0.on_hand', 100)
             ->assertJsonPath('data.batch.on_hand_total', 200);
     }

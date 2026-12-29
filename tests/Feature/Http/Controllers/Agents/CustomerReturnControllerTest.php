@@ -106,7 +106,7 @@ class CustomerReturnControllerTest extends DeliveryTestCase
 
     public function test_the_input_is_checked(): void
     {
-        $this->withoutContractCheck()->postJson(self::RETURNS)
+        $this->postJson(self::RETURNS)
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['delivery_line_id', 'quantity', 'reason_id']);
 
@@ -166,10 +166,10 @@ class CustomerReturnControllerTest extends DeliveryTestCase
     {
         $this->ask($this->delivery)->assertOk();
 
-        $this->withoutContractCheck()->report(1)->assertConflict()->assertJsonPath('code', 'invalid_status');
+        $this->report(1)->assertConflict()->assertJsonPath('code', 'invalid_status');
 
         $this->decide($this->delivery, $this->executive)->assertOk();
-        $this->withoutContractCheck()->report(1)->assertConflict()->assertJsonPath('current_status', 'CANCELLED');
+        $this->report(1)->assertConflict()->assertJsonPath('current_status', 'CANCELLED');
     }
 
     public function test_a_paid_delivery_still_takes_a_return(): void
@@ -210,7 +210,7 @@ class CustomerReturnControllerTest extends DeliveryTestCase
     {
         $id = $this->report(4)->json('data.id');
 
-        $this->withoutContractCheck()->judge($id, $this->sales, ['decision' => 'DAMAGED'])->assertUnprocessable()->assertJsonValidationErrors(['responsibility']);
+        $this->judge($id, $this->sales, ['decision' => 'DAMAGED'])->assertUnprocessable()->assertJsonValidationErrors(['responsibility']);
         $this->judge($id, $this->sales, ['decision' => 'DAMAGED', 'responsibility' => 'AGENT'])
             ->assertOk()->assertJsonPath('data.responsibility', 'AGENT');
 
@@ -222,7 +222,7 @@ class CustomerReturnControllerTest extends DeliveryTestCase
     {
         $id = $this->report(4)->json('data.id');
 
-        $this->withoutContractCheck()->judge($id, $this->sales, ['decision' => 'REJECTED'])->assertUnprocessable()->assertJsonValidationErrors(['reason']);
+        $this->judge($id, $this->sales, ['decision' => 'REJECTED'])->assertUnprocessable()->assertJsonValidationErrors(['reason']);
         $this->judge($id, $this->sales, ['decision' => 'REJECTED', 'reason' => 'ليست من بضاعتنا'])
             ->assertOk()
             ->assertJsonPath('data.decision_reason', 'ليست من بضاعتنا')

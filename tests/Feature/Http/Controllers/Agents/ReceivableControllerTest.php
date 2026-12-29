@@ -99,7 +99,7 @@ class ReceivableControllerTest extends DeliveryTestCase
 
     public function test_a_month_is_not_mixed_with_a_range(): void
     {
-        $this->withoutContractCheck()->getJson(self::RECEIVABLES.'?month=2027-03&from=2027-03-01')
+        $this->getJson(self::RECEIVABLES.'?month=2027-03&from=2027-03-01')
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['month']);
     }

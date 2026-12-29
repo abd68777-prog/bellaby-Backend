@@ -137,8 +137,6 @@ class ListEntryControllerTest extends TestCase
 
         $this->postJson(self::URL, ['name' => 'a'])->assertUnprocessable()->assertJsonValidationErrors('name');
         $this->postJson('/api/v1/lists/visit_purposes', ['name' => 'a'])->assertCreated();
-        // The contract names no 422 for a change.
-        $this->withoutContractCheck();
         $this->patchJson(self::URL."/{$id}", ['name' => 'a'])->assertUnprocessable()->assertJsonValidationErrors('name');
     }
 
@@ -147,7 +145,6 @@ class ListEntryControllerTest extends TestCase
         $this->postJson(self::URL, ['name' => str_repeat('x', 151), 'order' => 0])->assertUnprocessable()->assertJsonValidationErrors(['name', 'order']);
         $this->postJson(self::URL)->assertUnprocessable();
 
-        $this->withoutContractCheck();
         $this->getJson('/api/v1/lists/colors')->assertNotFound();
         $this->patchJson(self::URL.'/999999', ['name' => 'x'])->assertNotFound();
         // A value of another list.

@@ -132,8 +132,6 @@ class SecurityEventControllerTest extends TestCase
             ->assertJsonPath('decided_at', now()->toJSON())
             ->assertJsonPath('reason', 'موظف جديد');
 
-        // Nobody decided on an attempt that a block refused.
-        $this->withoutContractFields('current_status', 'decided_by');
         $refused = SecurityEvent::factory()->handled()->create(['kind' => SecurityEventKind::BlockedAttempt]);
         $this->handle($refused)->assertConflict()->assertJsonPath('code', 'already_handled')->assertJsonMissingPath('decided_by');
 

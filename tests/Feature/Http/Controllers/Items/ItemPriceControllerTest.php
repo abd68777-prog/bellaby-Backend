@@ -108,8 +108,6 @@ class ItemPriceControllerTest extends TestCase
     {
         $this->product->update(['is_active' => false]);
 
-        // The contract names no 409 here, only in the description.
-        $this->withoutContractCheck();
         $this->postJson($this->url(), ['amount' => '1.00', 'starts_on' => '2027-04-01'])->assertConflict()->assertJsonPath('code', 'item_inactive');
     }
 
@@ -149,8 +147,6 @@ class ItemPriceControllerTest extends TestCase
         $price = ItemPrice::factory()->create(['starts_on' => '2027-04-01']);
         $cost = UnitCost::factory()->create(['starts_on' => '2027-04-01']);
 
-        // The contract names no 404 for the cancellation.
-        $this->withoutContractCheck();
         $this->deleteJson($this->url()."/{$price->id}")->assertNotFound();
         $this->deleteJson($this->url(Item::query()->findOrFail($cost->item_id))."/{$cost->id}")->assertNotFound();
         $this->assertModelExists($price);

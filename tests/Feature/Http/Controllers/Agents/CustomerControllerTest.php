@@ -86,7 +86,7 @@ class CustomerControllerTest extends StockTestCase
 
     public function test_the_input_is_checked(): void
     {
-        $this->withoutContractCheck()->postJson(self::URL)
+        $this->postJson(self::URL)
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['name', 'governorate_id', 'phone', 'address']);
 
@@ -186,7 +186,7 @@ class CustomerControllerTest extends StockTestCase
         $this->getJson(self::URL)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $mine->id);
         $this->getJson(self::URL."?agent_id={$other->agent_id}")->assertOk()->assertJsonCount(0, 'data');
         $this->getJson(self::URL."/{$other->id}")->assertNotFound();
-        $this->withoutContractCheck()->patchJson(self::URL."/{$other->id}", ['phone' => 'x'])->assertNotFound();
+        $this->patchJson(self::URL."/{$other->id}", ['phone' => 'x'])->assertNotFound();
     }
 
     public function test_the_list_is_searched_filtered_and_sorted(): void
@@ -253,7 +253,7 @@ class CustomerControllerTest extends StockTestCase
 
         // Not a governorate of the agency.
         $this->suggest('الشفاء', $this->homs)->assertOk()->assertJsonCount(0, 'data');
-        $this->withoutContractCheck()->getJson(self::SUGGESTIONS)->assertUnprocessable();
+        $this->getJson(self::SUGGESTIONS)->assertUnprocessable();
     }
 
     public function test_at_most_three_points_are_suggested(): void

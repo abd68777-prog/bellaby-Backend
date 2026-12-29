@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.1.0
+  version: 4.2.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -17,7 +17,46 @@ info:
 
     القوائم مرقّمة بأسلوب Laravel (data + meta + links) مع `sort` موحّد. لا حذف للعمليات: إلغاء أو قيد معاكس، وكل قرار يُسجَّل في التدقيق.
 
-    كل عملية تحمل `x-permissions` (أي مفتاح يكفي)، والتسميات العربية لكل enum في `x-enum-labels` وفي `GET /lookups` (`enum_labels`).'
+    كل عملية تحمل `x-permissions` (أي مفتاح يكفي)، والتسميات العربية لكل enum في `x-enum-labels` وفي `GET /lookups` (`enum_labels`).
+
+
+    ## قواعد عامة للواجهة
+
+
+    - فلاتر القوائم: الفلتر متعدد القيم يُكرَّر اسمه (`type=A&type=B`) أو يُكتب `type[]=A`. المنطقي `true/false` أو `1/0`. فلتر أو `sort` أو `per_page` غير
+    صالح: 422 تحت اسمه.
+
+    - الأخطاء: `code` ثابت وعليه يُبنى المنطق، و`message` عربية للعرض. 422 يحمل `errors` (حقل ← قائمة رسائل)، وأسطر الطلب بمفاتيح `lines.N.field`. وقد يكون
+    `errors` فارغًا `{}` فتُعرض `message`. خارج `ErrorCode`: `server_error` (500 و503) و`bad_request` (أخطاء HTTP أخرى مثل 405).
+
+    - طلبات PATCH جزئية: يُرسل ما تغيّر، وما لا يُرسل يبقى.
+
+    - حد الطلبات: 120 في الدقيقة لكل مستخدم (ولكل IP قبل الدخول، وقابل للضبط)، وبعدها 429 `too_many_requests` مع `Retry-After`.
+
+    - CORS يكشف للمتصفح `Retry-After` و`Content-Disposition`.
+
+
+    ## تغييرات 4.2.0 (كانون الأول 2026)
+
+
+    - دخول الويب بـ Google أو برمز على الإيميل، بلا كلمة سر.
+
+    - جديد: نوع الإشعار `leave_cancelled`، ومصدر فرق المخزون `AGENT_RETURN`، و`deactivation_reason` في `AgentInput`، ورفض صرف الدفعة المنتهية `batch_expired`.
+
+    - قد يكونان null: `StockDiscrepancy.flag_id` و`BalanceLine.batch`. و`MarketIntelFields` صار وصف حقول (label وtype وrequired...).
+
+    - أجسام الطلبات: `POST /agents` يلزمه `name` و`contact_name` و`phone`. حقول `PATCH` للمستخدمين والأصناف والعملاء لم تعد إلزامية. `apk_url` في قراءة إصدارات
+    التطبيق قد يكون null.
+
+    - ردود كانت ناقصة: 403 و404 و409 و422 على المسارات المبنية، و409 `invalid_status` في قرارات التسليم والإجازة وتعديل الخطة، وأحداث الأمان المعالَجة آليًا.
+
+    - معاملات: `sort` على القوائم التي كانت تقبله دون ذكر، و`from`/`to` على `GET /stock-counts`.
+
+    - `GET /batches/{id}/recall-trace`: أنواع ردّي `format=pdf|xlsx` صارت مذكورة.
+
+    - تعديل `show_on_site` و`site` للصنف بـ `items.manage` وحدها، وحقول موقع الوكيل بـ `agents.manage` وحدها (لا `site.manage`).
+
+    - أوصاف المسارات تذكر الآن شروط الرفض والقيم الافتراضية كما ينفذها الخادم.'
   contact: {name: Deep Code, url: 'https://deepcode.dev'}
 servers:
 - {url: 'https://api.example.com/api/v1', description: الإنتاج (النطاق يُحدَّد لاحقًا)}
@@ -617,10 +656,10 @@ paths:
     post:
       tags: [Auth]
       summary: التحقق من الرمز وربط الجهاز
-      description: 'أول دخول ناجح لحساب بلا جهاز مربوط يربط هذا الجهاز تلقائيًا. جهاز آخر: 403 `device_not_authorized` مع `device_token` لشاشة «جهاز غير
-        مصرّح» وزر طلب موافقة IT. رموز 401: `otp_invalid`, `otp_expired`. 403 أيضًا: `account_disabled`, `device_blocked`. **5 محاولات خاطئة على الرمز نفسه
-        تُبطله:** 429 `otp_attempts_exceeded` مع `Retry-After` (ثوانٍ حتى يُسمح بطلب رمز جديد)، وأي محاولة بعدها على الرمز نفسه ترجع `otp_expired`. يعود
-        التطبيق إلى طلب رمز جديد (R03).'
+      description: 'أول دخول ناجح لحساب بلا جهاز مربوط يربط هذا الجهاز تلقائيًا. جهاز آخر: 403 `device_not_authorized` مع `device_token` لشاشة «جهاز غير مصرّح»
+        وزر طلب موافقة IT. رموز 401: `otp_invalid`, `otp_expired`. 403 أيضًا: `account_disabled`, `device_blocked`. **5 محاولات خاطئة على الرمز نفسه تُبطله:**
+        429 `otp_attempts_exceeded` مع `Retry-After` (ثوانٍ حتى يُسمح بطلب رمز جديد)، وأي محاولة بعدها على الرمز نفسه ترجع `otp_expired`. يعود التطبيق إلى طلب
+        رمز جديد (R03). الهاتف المحظور يرد `account_disabled` أيضًا.'
       security: []
       requestBody:
         required: true
@@ -812,8 +851,8 @@ paths:
     get:
       tags: [Auth]
       summary: «بانتظار قراري» — صندوق واحد، الأقدم أولًا
-      description: 'الصلاحية: `pending_decisions.view`. الأقدم أولًا. للمفوَّض ما يشمله التفويض فقط (`delegable`)، ولا يظهر له ما يخصه (إجازته، جرده، تقرير
-        قسمه). `meta.total` هو عدّاد الشارة. `requested_by = null` للآلي (يُعرض «النظام»).'
+      description: 'الصلاحية: `pending_decisions.view`. الأقدم أولًا. للمفوَّض ما يشمله التفويض فقط (`delegable`)، ولا يظهر له ما يخصه (إجازته، جرده، تقرير قسمه).
+        `meta.total` هو عدّاد الشارة. `requested_by = null` للآلي (يُعرض «النظام»). `kind` غير معروف: 422.'
       parameters:
       - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/PerPage'}
@@ -840,6 +879,7 @@ paths:
                       items: {$ref: '#/components/schemas/PendingDecision'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [pending_decisions.view]
   /users:
     get:
@@ -883,6 +923,7 @@ paths:
             type: string
             enum: [today, location]
         description: '`today` يضيف `today_session` و`today_visits_count` للمندوب، و`location` يضيف `location_id`'
+      - {name: sort, in: query, schema: {type: string, enum: [name, -name], default: name}}
       responses:
         '200':
           description: OK
@@ -898,16 +939,21 @@ paths:
                       items: {$ref: '#/components/schemas/User'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [users.view, reps.view]
     post:
       tags: [Users & IT]
       summary: إنشاء حساب (لا تسجيل ذاتي)
-      description: 'الصلاحية: `users.manage`.'
+      description: 'الصلاحية: `users.manage`. `email` يُحفظ بأحرف صغيرة. دور منصته غير `type`: 422 `role_platform_mismatch`. مستخدم الويب تصله دعوة على بريده.'
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/UserInput'}
+            schema:
+              allOf:
+              - {$ref: '#/components/schemas/UserInput'}
+              - type: object
+                required: [name, type, role_id]
       responses:
         '201':
           description: تم
@@ -944,7 +990,8 @@ paths:
     patch:
       tags: [Users & IT]
       summary: تعديل مستخدم
-      description: 'الصلاحية: `users.manage`.'
+      description: 'الصلاحية: `users.manage`. جزئي: ما لا يُرسل يبقى. `manager_id` يصنع حلقة (الشخص نفسه أو أحد تابعيه): 422 تحت `manager_id`. تغيير النوع من
+        REP يفك ربط الهاتف.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -1037,8 +1084,9 @@ paths:
       tags: [Users & IT]
       summary: تعطيل حساب (فوري)
       description: 'الصلاحية: `users.manage`. يفك ربط الجهاز وينهي الجلسة. رصيد المندوب: تنبيه للوجستي. رصيد الوكيل: يتولاه مدير المبيعات. المهام التي أسندها
-        تنتقل لمديره المباشر. لا يُمنع تعطيل مندوب عليه رصيد (تحذير في المعاينة فقط). المهام المسندة إليه والطلبات المفتوحة تبقى بحالتها لإعادة إسنادها؛
-        المستحقات يتابعها مدير المبيعات؛ ما لم يُزامَن لا يصل بعد التعطيل. السبب يظهر في `User.deactivation_reason`.'
+        تنتقل لمديره المباشر. لا يُمنع تعطيل مندوب عليه رصيد (تحذير في المعاينة فقط). المهام المسندة إليه والطلبات المفتوحة تبقى بحالتها لإعادة إسنادها؛ المستحقات
+        يتابعها مدير المبيعات؛ ما لم يُزامَن لا يصل بعد التعطيل. السبب يظهر في `User.deactivation_reason`. تعطيل الحساب من صاحبه: 422 تحت `reason`. تعطيل المعطَّل
+        يرد 200 بلا تغيير.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -1143,6 +1191,7 @@ paths:
                           type: array
                           items: {$ref: '#/components/schemas/Governorate'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: []
   /permissions:
     get:
@@ -1192,7 +1241,7 @@ paths:
     post:
       tags: [Users & IT]
       summary: إنشاء دور
-      description: 'الصلاحية: `roles.manage`.'
+      description: 'الصلاحية: `roles.manage`. `name` فريد (422). `key` اختياري وفريد، ويولّده الخادم إن غاب.'
       requestBody:
         required: true
         content:
@@ -1246,7 +1295,7 @@ paths:
     delete:
       tags: [Users & IT]
       summary: حذف دور غير مستخدم
-      description: 'الصلاحية: `roles.manage`.'
+      description: 'الصلاحية: `roles.manage`. دور نظامي: 409 `system_role_locked`. له مستخدمون: 409 `role_in_use`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       responses:
@@ -1279,6 +1328,7 @@ paths:
         in: query
         schema: {type: integer}
         description: لم يُزامن منذ N ساعة فأكثر
+      - {name: sort, in: query, schema: {type: string, enum: [bound_at, -bound_at], default: -bound_at}}
       responses:
         '200':
           description: OK
@@ -1294,13 +1344,14 @@ paths:
                       items: {$ref: '#/components/schemas/Device'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [devices.manage]
   /devices/{id}/revoke:
     post:
       tags: [Users & IT]
       summary: فك ربط جهاز يدويًا (مفقود أو تالف)
-      description: 'الصلاحية: `devices.manage`. ينهي جلسة الجهاز؛ دخول المندوب التالي من جهاز جديد يربطه تلقائيًا. الأجهزة المفكوكة تبقى في القائمة بحالة
-        REVOKED.'
+      description: 'الصلاحية: `devices.manage`. ينهي جلسة الجهاز؛ دخول المندوب التالي من جهاز جديد يربطه تلقائيًا. الأجهزة المفكوكة تبقى في القائمة بحالة REVOKED.
+        `reason` إلزامي. مفكوك مسبقًا: 409 `invalid_status`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -1328,6 +1379,8 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ConflictStatus'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '404': {$ref: '#/components/responses/NotFound'}
       x-permissions: [devices.manage]
   /device-change-requests:
     get:
@@ -1357,12 +1410,14 @@ paths:
                       items: {$ref: '#/components/schemas/DeviceChangeRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [devices.manage]
   /device-change-requests/{id}/decision:
     post:
       tags: [Users & IT]
       summary: موافقة أو رفض تغيير الجهاز
-      description: 'الصلاحية: `devices.manage`. الموافقة تنقل الربط وتنهي جلسة القديم. المهلة 24 ساعة عمل.'
+      description: 'الصلاحية: `devices.manage`. الموافقة تنقل الربط وتنهي جلسة القديم. المهلة 24 ساعة عمل. `reason` إلزامي مع REJECTED. الموافقة لحساب معطَّل
+        أو لجهاز محظور: 422 تحت `decision`. طلب مقرَّر مسبقًا: 409 `invalid_status`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -1412,6 +1467,7 @@ paths:
         schema:
           type: string
           enum: [UNBOUND_DEVICE, UNKNOWN_EMAIL, BLOCKED_ATTEMPT]
+      - {name: sort, in: query, schema: {type: string, enum: [occurred_at, -occurred_at], default: -occurred_at}}
       responses:
         '200':
           description: OK
@@ -1427,13 +1483,15 @@ paths:
                       items: {$ref: '#/components/schemas/SecurityEvent'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [security.manage]
   /security-events/{id}/handle:
     post:
       tags: [Users & IT]
       summary: 'معالجة: حظر أو تجاهل بملاحظة'
       description: 'الصلاحية: `security.manage`. BLOCKED ينشئ `Block` آليًا (للجهاز أو البريد أو الهاتف بحسب المحاولة) ويُرفع من I08. BLOCKED_ATTEMPT تُسجَّل
-        للاطلاع ولا تحتاج معالجة (handled = true عند إنشائها). معالجة مسبقًا: 409 `already_handled`.'
+        للاطلاع ولا تحتاج معالجة (handled = true عند إنشائها). معالجة مسبقًا: 409 `already_handled`. يُحظر واحد: الجهاز إن عُرف، وإلا البريد، وإلا الهاتف. لا
+        شيء يُحظر: 422 تحت `action`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -1465,7 +1523,10 @@ paths:
           description: already_handled
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ConflictDecided'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/ConflictDecided'}
+                - {$ref: '#/components/schemas/ConflictHandledByServer'}
       x-permissions: [security.manage]
   /blocks:
     get:
@@ -1478,6 +1539,7 @@ paths:
       - name: active
         in: query
         schema: {type: boolean}
+      - {name: sort, in: query, schema: {type: string, enum: [created_at, -created_at], default: -created_at}}
       responses:
         '200':
           description: OK
@@ -1493,11 +1555,13 @@ paths:
                       items: {$ref: '#/components/schemas/Block'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [security.manage]
     post:
       tags: [Users & IT]
       summary: حظر جهاز أو بريد
-      description: 'الصلاحية: `security.manage`. القيمة يُتحقق من صيغتها بحسب النوع. حظر ساري للقيمة نفسها: 422 `block_duplicate`.'
+      description: 'الصلاحية: `security.manage`. القيمة يُتحقق من صيغتها بحسب النوع. حظر ساري للقيمة نفسها: 422 `block_duplicate`. `type`: DEVICE أو EMAIL فقط
+        (الهاتف يُحظر من معالجة حدث أمني). حظر المستخدم بريده هو: 422 تحت `value`.'
       requestBody:
         required: true
         content:
@@ -1567,6 +1631,7 @@ paths:
       parameters:
       - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/PerPage'}
+      - {name: sort, in: query, schema: {type: string, enum: [from, -from], default: -from}}
       responses:
         '200':
           description: OK
@@ -1582,12 +1647,14 @@ paths:
                       items: {$ref: '#/components/schemas/Delegation'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [delegations.manage]
     post:
       tags: [Users & IT]
       summary: تفويض مؤقت لشخص واحد
-      description: 'الصلاحية: `delegations.manage`. يجوز تفويض يبدأ لاحقًا، ويُلغى قبل بدئه بـ /end. المرشّحون من `GET /users/options?purpose=delegate`.
-        تداخل الفترة مع تفويض آخر: 409 `delegation_overlap`.'
+      description: 'الصلاحية: `delegations.manage`. يجوز تفويض يبدأ لاحقًا، ويُلغى قبل بدئه بـ /end. المرشّحون من `GET /users/options?purpose=delegate`. تداخل
+        الفترة مع تفويض آخر: 409 `delegation_overlap`. المفوَّض مستخدم ويب فعّال رئيس قسم وغير المفوِّض (422 تحت `delegate_id`)، و`from` ليس قبل اليوم. التداخل
+        يُحسب على المفوِّض وعلى المفوَّض. تعطيل المفوِّض يوقف تفويضه.'
       requestBody:
         required: true
         content:
@@ -1621,7 +1688,7 @@ paths:
     post:
       tags: [Users & IT]
       summary: إنهاء التفويض مبكرًا
-      description: 'الصلاحية: `delegations.manage`.'
+      description: 'الصلاحية: `delegations.manage`. إنهاء تفويض منتهٍ يرد 200 بلا تغيير.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       responses:
@@ -1659,6 +1726,7 @@ paths:
                         type: array
                         items: {$ref: '#/components/schemas/Permission'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
       x-permissions: [delegations.manage]
       description: 'الصلاحية: `delegations.manage`.'
   /settings:
@@ -1711,7 +1779,7 @@ paths:
     get:
       tags: [Settings]
       summary: إصدارات التطبيق
-      description: 'الصلاحية: `app_versions.manage`.'
+      description: 'الصلاحية: `app_versions.manage`. قبل أول إصدار: `0.0.0` و`apk_url = null`.'
       responses:
         '200':
           description: OK
@@ -1733,7 +1801,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/AppVersionSettings'}
+            schema:
+              type: object
+              properties:
+                min_app_version: {type: string, pattern: ^\d+\.\d+\.\d+$, example: 1.3.0}
+                latest_app_version: {type: string, pattern: ^\d+\.\d+\.\d+$, example: 1.4.0}
+                apk_url: {type: string, format: uri, maxLength: 2048, description: رابط https}
+              required: [min_app_version, latest_app_version, apk_url]
       responses:
         '200':
           description: OK
@@ -1883,13 +1957,14 @@ paths:
                     items: {$ref: '#/components/schemas/ListEntry'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
       description: 'لأي مستخدم مسجّل (النطاق على الخادم). قراءة لأي مستخدم مسجّل. الترتيب بـ order. تعديل الاسم يظهر في السجلات القديمة (مربوطة بالمعرّف).
         تغيير order لقيمة يُعيد ترقيم الباقي تلقائيًا. لا حذف: تعطيل فقط.'
       x-permissions: []
     post:
       tags: [Settings]
       summary: إضافة قيمة لقائمة
-      description: 'الصلاحية: `lists.manage`.'
+      description: 'الصلاحية: `lists.manage`. `name` فريد داخل القائمة (422).'
       parameters:
       - name: key
         in: path
@@ -1917,12 +1992,13 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/ValidationError'}
+        '404': {$ref: '#/components/responses/NotFound'}
       x-permissions: [lists.manage]
   /lists/{key}/{id}:
     patch:
       tags: [Settings]
       summary: تعديل/تعطيل قيمة
-      description: 'الصلاحية: `lists.manage`.'
+      description: 'الصلاحية: `lists.manage`. قيمة نظامية (مثل «سحب دفعة»): يتغير ترتيبها وحده؛ تعديل اسمها أو تعطيلها: 409 `system_entry_locked`.'
       parameters:
       - name: key
         in: path
@@ -1956,6 +2032,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [lists.manage]
   /geo:
     get:
@@ -2119,13 +2196,15 @@ paths:
                     items: {$ref: '#/components/schemas/Holiday'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: []
-      description: لأي مستخدم مسجّل (النطاق على الخادم).
+      description: لأي مستخدم مسجّل (النطاق على الخادم). `year` بين 2000 و2100.
     post:
       tags: [Settings]
       summary: إضافة عطلة فور إعلانها
-      description: 'الصلاحية: `holidays.manage`. لا تُضاف بتاريخ مضى؛ الجمعة عطلة ثابتة. تاريخ مضى: 422 تحت `date` (`holiday_in_past`). تاريخ مكرر: 422
-        `holiday_duplicate`. الجمعة مقبولة لكنها لا تغيّر أيام العمل. العطلة متعددة الأيام تُرسل `to` اختياريًا (تنشئ يومًا لكل تاريخ).'
+      description: 'الصلاحية: `holidays.manage`. لا تُضاف بتاريخ مضى؛ الجمعة عطلة ثابتة. تاريخ مضى: 422 تحت `date` (`holiday_in_past`). تاريخ مكرر: 422 `holiday_duplicate`.
+        الجمعة مقبولة لكنها لا تغيّر أيام العمل. العطلة متعددة الأيام تُرسل `to` اختياريًا (تنشئ يومًا لكل تاريخ). حتى 31 يومًا بالطلب، وأي تاريخ مكرر يرفض الطلب
+        كله. الرد يعيد اليوم الأول وحده. عطلة اليوم تُضاف ولا تُحذف.'
       requestBody:
         required: true
         content:
@@ -2325,19 +2404,24 @@ paths:
                       items: {$ref: '#/components/schemas/Item'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-      description: لأي مستخدم مسجّل (النطاق على الخادم). قراءة لأي مستخدم مسجّل. `current_price` يظهر للمنتج لمن يحمل `items.manage` أو `deliveries.create`
-        (الوكيل)، و`current_unit_cost` لـ `items.manage` و`budgets.manage`. `portfolio` للمنتجات وحدها.
+        '422': {$ref: '#/components/responses/ValidationError'}
+      description: 'لأي مستخدم مسجّل (النطاق على الخادم). قراءة لأي مستخدم مسجّل. `current_price` يظهر للمنتج لمن يحمل `items.manage` أو `deliveries.create` (الوكيل)،
+        و`current_unit_cost` لـ `items.manage` و`budgets.manage`. `portfolio` للمنتجات وحدها. `sort`: `name` (الافتراضي) · `sku` · `created_at`، و`-` للتنازلي.'
       x-permissions: []
     post:
       tags: [Items & Batches]
       summary: إضافة صنف
-      description: 'الصلاحية: `items.manage`. الرمز (sku) فريد. المنتج الظاهر في الموقع يلزمه `site.description` و`site.image_upload_id` و`site.slug`. يُنشأ
-        فعّالًا. التعديل بالنموذج نفسه عبر PATCH.'
+      description: 'الصلاحية: `items.manage`. الرمز (sku) فريد. المنتج الظاهر في الموقع يلزمه `site.description` و`site.image_upload_id` و`site.slug`. يُنشأ فعّالًا.
+        التعديل بالنموذج نفسه عبر PATCH. `initial_price` يُقبل عند الإنشاء وحده.'
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ItemInput'}
+            schema:
+              allOf:
+              - {$ref: '#/components/schemas/ItemInput'}
+              - type: object
+                required: [name, sku, type]
       responses:
         '201':
           description: تم
@@ -2375,7 +2459,8 @@ paths:
       tags: [Items & Batches]
       summary: تعديل/تعطيل صنف (لا حذف)
       description: 'الصلاحية: `items.manage`. صنف معطّل يُعدَّل (ولا يُضاف له سعر). التعطيل بسبب اختياري يُسجَّل في التدقيق، لا يمس الأرصدة والطلبات القائمة،
-        ويمنع الصنف من الحركات الجديدة. حقول العرض في الموقع (`show_on_site` و`site`) تُعدَّل بـ `items.manage` أو `site.manage`.'
+        ويمنع الصنف من الحركات الجديدة. حقول العرض في الموقع (`show_on_site` و`site`) تُعدَّل بـ `items.manage` وحدها. جزئي: ما لا يُرسل يبقى. `type` لا يتغير
+        (422).'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -2422,8 +2507,8 @@ paths:
     post:
       tags: [Items & Batches]
       summary: 'أسعار المنتج: فترة جديدة تبدأ اليوم أو بعده'
-      description: 'الصلاحية: `prices.manage`. للمنتجات وحدها. starts_on قبل اليوم بتوقيت دمشق: 422 `price_in_past`. نوع صنف خاطئ: 422 `wrong_item_type`.
-        لا يشمله التفويض. صنف معطّل: 409 `item_inactive`.'
+      description: 'الصلاحية: `prices.manage`. للمنتجات وحدها. starts_on قبل اليوم بتوقيت دمشق: 422 `price_in_past`. نوع صنف خاطئ: 422 `wrong_item_type`. لا يشمله
+        التفويض. صنف معطّل: 409 `item_inactive`. تاريخ بدء مسجّل مسبقًا: 422 تحت `starts_on`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -2449,6 +2534,11 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationError'}
+        '409':
+          description: الصنف معطّل (item_inactive)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
       x-permissions: [prices.manage]
   /items/{id}/unit-costs:
     get:
@@ -2476,7 +2566,7 @@ paths:
       tags: [Items & Batches]
       summary: 'تكلفة الوحدة: فترة جديدة تبدأ اليوم أو بعده'
       description: 'الصلاحية: `prices.manage`. للعينات والمواد وحدها. starts_on قبل اليوم بتوقيت دمشق: 422 `price_in_past`. نوع صنف خاطئ: 422 `wrong_item_type`.
-        لا يشمله التفويض.'
+        لا يشمله التفويض. تاريخ بدء مسجّل مسبقًا: 422 تحت `starts_on`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -2507,7 +2597,7 @@ paths:
     delete:
       tags: [Items & Batches]
       summary: إلغاء فترة سعر لم تبدأ بعد
-      description: 'الصلاحية: `prices.manage`. بدأت أو مضت: 409 `price_already_started`. التعديل = إلغاء ثم إضافة.'
+      description: 'الصلاحية: `prices.manage`. بدأت أو مضت: 409 `price_already_started`. التعديل = إلغاء ثم إضافة. سعر غير موجود أو لصنف آخر: 404.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       - name: price_id
@@ -2523,6 +2613,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
+        '404': {$ref: '#/components/responses/NotFound'}
       x-permissions: [prices.manage]
   /batches:
     get:
@@ -2566,6 +2657,7 @@ paths:
                       items: {$ref: '#/components/schemas/Batch'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `batches.view`. `q` يبحث في رقم الدفعة واسم الصنف. `sort`: `expiry_date` (الافتراضي، الأقرب انتهاءً أولًا) أو `-created_at`.'
       x-permissions: [batches.view]
   /batches/{id}:
@@ -2593,7 +2685,7 @@ paths:
       tags: [Items & Batches]
       summary: إيقاف دفعة
       description: 'الصلاحية: `batches.suspend`. المدير التنفيذي أو اللوجستي. لا يُنقص أي رصيد. يمنع ما يُبعد الكمية عن المستودع ويسمح بما يعيدها أو يوثّقها.
-        تنبيه للوكلاء والمندوبين. يصل كل وكيل ومندوب يحمل منها إشعار `batch_suspended`.'
+        تنبيه للوكلاء والمندوبين. يصل كل وكيل ومندوب يحمل منها إشعار `batch_suspended`. `reason` إلزامي. موقوفة مسبقًا: 409 `batch_already_suspended`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -2628,7 +2720,8 @@ paths:
     post:
       tags: [Items & Batches]
       summary: فك الإيقاف
-      description: 'الصلاحية: `batches.unsuspend`. المدير التنفيذي وحده (يشمله التفويض). تنبيه لمن يحمل منها. يصل كل من يحمل منها إشعار `batch_unsuspended`.'
+      description: 'الصلاحية: `batches.unsuspend`. المدير التنفيذي وحده (يشمله التفويض). تنبيه لمن يحمل منها. يصل كل من يحمل منها إشعار `batch_unsuspended`. `reason`
+        إلزامي. غير موقوفة: 409 `batch_not_suspended`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -2679,9 +2772,14 @@ paths:
                 type: object
                 properties:
                   data: {$ref: '#/components/schemas/RecallTrace'}
+            application/pdf:
+              schema: {type: string, format: binary}
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: {type: string, format: binary}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `batches.view`. `format=pdf|xlsx` يعيد الملف مع `Content-Disposition: attachment; filename="recall-<batch_no>-<YYYYMMDD>.<ext>"`،
         و`json` للعرض.'
       x-permissions: [batches.view]
@@ -2695,6 +2793,7 @@ paths:
       - name: batch_id
         in: query
         schema: {type: integer}
+      - {name: sort, in: query, schema: {type: string, enum: [occurred_at, -occurred_at], default: -occurred_at}}
       responses:
         '200':
           description: OK
@@ -2710,6 +2809,7 @@ paths:
                       items: {$ref: '#/components/schemas/RecallEvent'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [batches.view]
       description: 'الصلاحية: `batches.view`.'
   /locations:
@@ -2737,6 +2837,7 @@ paths:
                     items: {$ref: '#/components/schemas/Location'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: لأي مستخدم مسجّل (النطاق على الخادم). غير مرقّمة (عدد المواقع محدود). `q` يبحث في اسم الموقع واسم الوكيل أو المندوب. للمندوب والوكيل
         `user` دائمًا غير null.
       x-permissions: []
@@ -2822,10 +2923,12 @@ paths:
                       items: {$ref: '#/components/schemas/BalanceLine'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-      description: 'الصلاحية: `stock.view` أو `sample_stock.view` أو `agent_stock.view` أو `batches.view`. مرقّمة (per_page حتى 100). `quantity` هو المتاح:
-        بعد خصم المصروف غير المؤكد (`in_transit_out`) والمحجوز لتقرير تالف معلّق (`held_for_damage`). السالب جائز لرصيد المندوب وحده. `at` لحظة سابقة (نهاية
-        اليوم بتوقيت دمشق تكفي لاختيار يوم). `q` يبحث في اسم الصنف والـSKU ورقم الدفعة. الأصفار مستبعدة افتراضيًا (`include_zero`). النطاق على الخادم: الوكيل
-        موقعه، المندوب موقعه، عامل المستودع مواقع المستودع. الترتيب الافتراضي: الصنف ثم الأقرب انتهاءً.'
+        '422': {$ref: '#/components/responses/ValidationError'}
+      description: 'الصلاحية: `stock.view` أو `sample_stock.view` أو `agent_stock.view` أو `batches.view`. مرقّمة (per_page حتى 100). `quantity` هو المتاح: بعد
+        خصم المصروف غير المؤكد (`in_transit_out`) والمحجوز لتقرير تالف معلّق (`held_for_damage`). السالب جائز لرصيد المندوب وحده. `at` لحظة سابقة (نهاية اليوم
+        بتوقيت دمشق تكفي لاختيار يوم). `q` يبحث في اسم الصنف والـSKU ورقم الدفعة. الأصفار مستبعدة افتراضيًا (`include_zero`). النطاق على الخادم: الوكيل موقعه،
+        المندوب موقعه، عامل المستودع مواقع المستودع. الترتيب الافتراضي: الصنف ثم الأقرب انتهاءً. المحدود بمحافظات (السوبرفايزر) يرى المستودعات ومندوبي نطاقه،
+        ومن يحمل `sample_stock.view` وحدها يرى أرصدة المندوبين فقط. سطر متاحه صفر وله مصروف أو محجوز يظهر.'
       x-permissions: [stock.view, sample_stock.view, agent_stock.view, batches.view]
   /stock/movements:
     get:
@@ -2856,6 +2959,7 @@ paths:
         in: query
         schema: {type: integer}
       - {$ref: '#/components/parameters/UserIdLoc'}
+      - {name: sort, in: query, schema: {type: string, enum: [occurred_at, -occurred_at], default: -occurred_at}}
       responses:
         '200':
           description: OK
@@ -2871,6 +2975,7 @@ paths:
                       items: {$ref: '#/components/schemas/StockMovement'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `stock_movements.view`. `location_id` يطابق الحركة إن كان الموقع طرفها الأول أو الثاني، ويُحسب لها `direction` و`signed_quantity`.
         `occurred_at` وقت الحدث (وقت الجهاز لحركات التطبيق) و`received_at` وقت وصولها للخادم؛ تُعرض الأولى. الترتيب الافتراضي `-occurred_at`.'
       x-permissions: [stock_movements.view]
@@ -2878,7 +2983,8 @@ paths:
     get:
       tags: [Stock]
       summary: اقتراح الدفعات الأقرب انتهاءً (بلا الموقوفة)
-      description: 'الصلاحية: `transfers.create` أو `deliveries.create`. للصرف من المستودع، ولتسليم الوكيل، ولتوزيع المندوب. المستخدم يستطيع تغيير الاقتراح.'
+      description: 'الصلاحية: `transfers.create` أو `deliveries.create`. للصرف من المستودع، ولتسليم الوكيل، ولتوزيع المندوب. المستخدم يستطيع تغيير الاقتراح. يتخطى
+        الدفعات الموقوفة والمنتهية، و`shortage` ما لم يتوفر. موقع خارج النطاق أو غير موجود: 403.'
       security:
       - clerkAuth: []
       - repAuth: []
@@ -2913,6 +3019,7 @@ paths:
                   shortage: {type: integer}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [transfers.create, deliveries.create]
   /stock/expiry-alerts:
     get:
@@ -2936,8 +3043,9 @@ paths:
                     items: {$ref: '#/components/schemas/ExpiryAlert'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [stock.view, agent_stock.view]
-      description: 'الصلاحية: `stock.view` أو `agent_stock.view`.'
+      description: 'الصلاحية: `stock.view` أو `agent_stock.view`. تشمل المنتهية التي ما زال لها رصيد. `within_days` افتراضيًا إعداد `expiry_alert_days`.'
   /stock/low-stock:
     get:
       tags: [Stock]
@@ -2967,6 +3075,7 @@ paths:
       - {$ref: '#/components/parameters/LocationId'}
       - {$ref: '#/components/parameters/From'}
       - {$ref: '#/components/parameters/To'}
+      - {name: sort, in: query, schema: {type: string, enum: [created_at, -created_at], default: -created_at}}
       responses:
         '200':
           description: OK
@@ -2982,6 +3091,7 @@ paths:
                       items: {$ref: '#/components/schemas/StockDiscrepancy'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [flags.view, stock.view]
       description: 'الصلاحية: `flags.view` أو `stock.view`.'
   /stock-receipts:
@@ -3004,6 +3114,7 @@ paths:
       - name: reversed
         in: query
         schema: {type: boolean}
+      - {name: sort, in: query, schema: {type: string, enum: [received_at, -received_at], default: -received_at}}
       responses:
         '200':
           description: OK
@@ -3019,17 +3130,19 @@ paths:
                       items: {$ref: '#/components/schemas/StockReceipt'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `stock.receive`. كل عنصر يحمل أسطره كاملة. `q` يبحث في المرجع (RCV-…) ورقم الدفعة. الترتيب الافتراضي `-received_at`. اللوجستي
         يرى كل مواقع المستودع.'
       x-permissions: [stock.receive]
     post:
       tags: [Stock]
       summary: إدخال بضاعة
-      description: 'الصلاحية: `stock.receive`. رقم موجود بنفس التاريخ: تُضاف الكمية. بتاريخ مختلف: 422 `batch_expiry_mismatch` («رقم الدفعة مسجّل بتاريخ
-        انتهاء مختلف، راجع العلبة»). منتهٍ: 422 `batch_expired`. ضمن 60 يومًا دون تأكيد: 422 `near_expiry_confirmation_required`. كل أصناف الأنواع الثلاثة
-        تُدخل هنا (المستودع يحمل الكل). رقم دفعة موقوفة: 422 `batch_suspended`. سطران بالصنف والدفعة نفسيهما: 422 تحت `lines.N.batch_no` (لا دمج). رقم الدفعة
-        يُقصّ من الطرفين ويُطابق دون حساسية لحالة الأحرف. مفاتيح 422: `location_id` و`note` و`received_on` و`lines` و`lines.N.item_id|batch_no|expiry_date|quantity`،
-        وكلها ترجع معًا.'
+      description: 'الصلاحية: `stock.receive`. رقم موجود بنفس التاريخ: تُضاف الكمية. بتاريخ مختلف: 422 `batch_expiry_mismatch` («رقم الدفعة مسجّل بتاريخ انتهاء
+        مختلف، راجع العلبة»). منتهٍ: 422 `batch_expired`. ضمن `expiry_alert_days` (افتراضيًا 60 يومًا) دون `confirm_near_expiry`: 422 `near_expiry_confirmation_required`.
+        كل أصناف الأنواع الثلاثة تُدخل هنا (المستودع يحمل الكل). رقم دفعة موقوفة: 422 `batch_suspended`. سطران بالصنف والدفعة نفسيهما: 422 تحت `lines.N.batch_no`
+        (لا دمج). رقم الدفعة يُقصّ من الطرفين ويُطابق دون حساسية لحالة الأحرف. مفاتيح 422: `location_id` و`note` و`received_on` و`lines` و`lines.N.item_id|batch_no|expiry_date|quantity`،
+        وكلها ترجع معًا. `received_on` من قبل 7 أيام حتى اليوم، وبتاريخ سابق تُحسب الحركة من أول ذلك اليوم. صنف معطّل: 422 تحت `lines.N.item_id`. الكمية حتى 1000000
+        للسطر. عند تعدد الأخطاء قد يكون الرمز `validation_failed`، و`near_expiry_confirmation_required` لا يرجع إلا إن لم يبقَ خطأ غير التأكيد.'
       requestBody:
         required: true
         content:
@@ -3151,16 +3264,18 @@ paths:
                       items: {$ref: '#/components/schemas/Transfer'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `transfers.view` أو `transfers.receive`. `q` يبحث في المرجع (TRF-…) واسم المستلم واسم المنفّذ. `sort`: `-created_at` (الافتراضي)
         أو `created_at`. الوكيل يرى ما صُرف إليه وحده.'
       x-permissions: [transfers.view, transfers.receive]
     post:
       tags: [Transfers]
       summary: اعتماد صرف (→ IN_TRANSIT)
-      description: 'الصلاحية: `transfers.create`. اللوجستي. للوكيل منتجات فقط، وللمندوب عينات ومواد فقط (`item_type_not_allowed_here`). دفعة موقوفة: `batch_suspended`. دفعة منتهية الصلاحية لا تُصرف: `batch_expired`.
-        ينقص رصيد المستودع ولا يزيد رصيد المستلم قبل تأكيده. مع sample_request_id يجوز صرف أقل من المطلوب. «المتاح» = `quantity` في `GET /stock/balances?location_id&item_id&group_by=batch`
-        (المصروف غير المؤكد مخصوم أصلًا). مع sample_request_id: لا يتجاوز المطلوب لكل صنف (422 `exceeds_requested`) ولا صنفًا غير مطلوب (422 `item_not_requested`)،
-        والأقل يُغلق الطلب DISPATCHED. لا صرف من مستودع إلى مستودع. كل أخطاء 422 ترجع معًا بمفاتيح `lines.N.*`.'
+      description: 'الصلاحية: `transfers.create`. اللوجستي. للوكيل منتجات فقط، وللمندوب عينات ومواد فقط (`item_type_not_allowed_here`). دفعة موقوفة: `batch_suspended`.
+        دفعة منتهية الصلاحية لا تُصرف: `batch_expired`. ينقص رصيد المستودع ولا يزيد رصيد المستلم قبل تأكيده. مع sample_request_id يجوز صرف أقل من المطلوب. «المتاح»
+        = `quantity` في `GET /stock/balances?location_id&item_id&group_by=batch` (المصروف غير المؤكد مخصوم أصلًا). مع sample_request_id: لا يتجاوز المطلوب لكل
+        صنف (422 `exceeds_requested`) ولا صنفًا غير مطلوب (422 `item_not_requested`)، والأقل يُغلق الطلب DISPATCHED. لا صرف من مستودع إلى مستودع. كل أخطاء 422
+        ترجع معًا بمفاتيح `lines.N.*`. سطران بالدفعة نفسها أو صنف معطّل: 422. دفعة تنتهي اليوم تُصرف. طلب عينات لم يعد NEW: 422 تحت `sample_request_id`.'
       requestBody:
         required: true
         content:
@@ -3208,8 +3323,8 @@ paths:
     post:
       tags: [Transfers]
       summary: تأكيد الاستلام كاملًا (الوكيل)
-      description: 'الصلاحية: `transfers.receive`. المندوب يؤكد عبر /mobile/sync/push. لا كميات — استلام كامل حصرًا. الاستلام كامل فقط. إن وصل نقص لا يؤكد
-        الوكيل، ويتواصل مع اللوجستي الذي يلغي الصرف ويُصدر صرفًا صحيحًا.'
+      description: 'الصلاحية: `transfers.receive`. المندوب يؤكد عبر /mobile/sync/push. لا كميات — استلام كامل حصرًا. الاستلام كامل فقط. إن وصل نقص لا يؤكد الوكيل،
+        ويتواصل مع اللوجستي الذي يلغي الصرف ويُصدر صرفًا صحيحًا. يُقبل التأكيد ولو أُوقفت الدفعة وهي بالطريق.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       responses:
@@ -3298,6 +3413,7 @@ paths:
                       items: {$ref: '#/components/schemas/SampleRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `transfers.create` أو `sample_requests.create`. الفترة على `created_at`. `sort`: `status_new_first` (الافتراضي: NEW أولًا
         ثم الأحدث) أو `-created_at`. اللوجستي يرى طلبات كل المندوبين، ومدير المكتب العلمي ما طلبه. `rep_id` معرّف مستخدم المندوب.'
       x-permissions: [transfers.create, sample_requests.create]
@@ -3398,7 +3514,8 @@ paths:
     post:
       tags: [Transfers]
       summary: إلغاء قبل الصرف (الطالب)
-      description: 'الصلاحية: `sample_requests.create`. السبب اختياري ويظهر للوجستي في `cancel_reason`.'
+      description: 'الصلاحية: `sample_requests.create`. السبب اختياري ويظهر للوجستي في `cancel_reason`. لمن طلبه وحده (غيره 404)، وهو NEW (وإلا 409 `invalid_status`).
+        `reason` حتى 1000 حرف. لا يُرسل إشعار.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       responses:
@@ -3418,6 +3535,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ConflictStatus'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [sample_requests.create]
       requestBody:
         required: false
@@ -3456,7 +3574,9 @@ paths:
                       items: {$ref: '#/components/schemas/WithdrawRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-      description: 'الصلاحية: `withdraw.create` أو `withdraw.confirm_on_behalf`. الترتيب الافتراضي `-created_at`. المندوب يرى طلباته وحده (`repAuth`).'
+        '422': {$ref: '#/components/responses/ValidationError'}
+      description: 'الصلاحية: `withdraw.create` أو `withdraw.confirm_on_behalf`. الترتيب الافتراضي `-created_at`. القائمة للويب وحده؛ المندوب تصله طلباته بالمزامنة،
+        ويقرأ الواحد منها من GET /withdraw-requests/{id}.'
       x-permissions: [withdraw.create, withdraw.confirm_on_behalf]
     post:
       tags: [Transfers]
@@ -3561,9 +3681,10 @@ paths:
     post:
       tags: [Transfers]
       summary: تأكيد الاستلام عن مندوب معطَّل (بالكمية الفعلية)
-      description: 'الصلاحية: `withdraw.confirm_on_behalf`. اللوجستي، والمندوب معطَّل فقط. الفرق عن الرصيد فرق مخزون بعلامة. `actual_quantity` لا تتجاوز
-        المطلوب (422 `exceeds_requested`). الرد يحمل `discrepancies` (الفرق عن رصيد المندوب لحظة التأكيد) وكل فرق يرفع علامة STOCK_DISCREPANCY على المندوب
-        للمراقبة. أُعيد تفعيل المندوب: 409 `rep_active`؛ أُلغي أو سُلّم: 409 `invalid_status`.'
+      description: 'الصلاحية: `withdraw.confirm_on_behalf`. اللوجستي، والمندوب معطَّل فقط. الفرق عن الرصيد فرق مخزون بعلامة. `actual_quantity` لا تتجاوز المطلوب
+        (422 `exceeds_requested`). الرد يحمل `discrepancies` (الفرق عن رصيد المندوب لحظة التأكيد) وكل فرق يرفع علامة STOCK_DISCREPANCY على المندوب للمراقبة. أُعيد
+        تفعيل المندوب: 409 `rep_active`؛ أُلغي أو سُلّم: 409 `invalid_status`. تُرسل كل أسطر الطلب، وما لم يرجع منه شيء بـ `actual_quantity: 0` (وإلا 422 تحت
+        `lines`).'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -3627,6 +3748,9 @@ paths:
       - name: assigned_to
         in: query
         schema: {type: integer}
+      - {$ref: '#/components/parameters/From'}
+      - {$ref: '#/components/parameters/To'}
+      - {name: sort, in: query, schema: {type: string, enum: [created_at, -created_at], default: -created_at}}
       responses:
         '200':
           description: OK
@@ -3642,6 +3766,7 @@ paths:
                       items: {$ref: '#/components/schemas/StockCount'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `stock_counts.create` أو `stock_counts.count` أو `stock_counts.approve`. من يحمل `stock_counts.count` وحدها يرى المسند إليه
         فقط (يحصره الخادم بلا معامل). عناصر القائمة بلا `lines` ومعها `lines_count` و`differences_count`. الترتيب الافتراضي `-created_at`.'
       x-permissions: [stock_counts.create, stock_counts.count, stock_counts.approve]
@@ -3704,8 +3829,9 @@ paths:
     post:
       tags: [Stock Counts & Damage]
       summary: حفظ سطر فور عدّه
-      description: 'الصلاحية: `stock_counts.count`. counted_at وقت الخادم، وexpected_qty رصيد تلك اللحظة. نفس (الصنف، الدفعة) قبل الإرسال يستبدل السطر.
-        الدفعة يجب أن تكون مسجّلة (batch_id)؛ دفعة بلا رصيد في الموقع مقبولة بمتوقع 0. البضاعة غير المسجّلة تُذكر في الملاحظة وتُدخل بإدخال بضاعة.'
+      description: 'الصلاحية: `stock_counts.count`. counted_at وقت الخادم، وexpected_qty رصيد تلك اللحظة. نفس (الصنف، الدفعة) قبل الإرسال يستبدل السطر. الدفعة
+        يجب أن تكون مسجّلة (batch_id)؛ دفعة بلا رصيد في الموقع مقبولة بمتوقع 0. البضاعة غير المسجّلة تُذكر في الملاحظة وتُدخل بإدخال بضاعة. `expected_qty` لا
+        يشمل المصروف غير المؤكد ولا المحجوز لتقرير تالف.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -3762,14 +3888,16 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [stock_counts.count]
   /stock-counts/{id}/approve:
     post:
       tags: [Stock Counts & Damage]
       summary: اعتماد (تتولّد التسويات وفروق للمراقبة)
-      description: 'الصلاحية: `stock_counts.approve`. المدير التنفيذي (أو المفوَّض، لا لجرده). يُعاد حساب expected إن وصلت حركة متأخرة بوقت سابق. «جرده»
-        = ما أنشأه أو أُسند إليه: المفوَّض يُرفض بـ 403 `self_decision_forbidden`. قرار متزامن: 409 `already_decided`. بعد الإرجاع: IN_PROGRESS و`submitted_at
-        = null` ويُضاف السبب إلى `return_history`. الاعتماد يعيد الأسطر بمتوقعها بعد إعادة الحساب.'
+      description: 'الصلاحية: `stock_counts.approve`. المدير التنفيذي (أو المفوَّض، لا لجرده). يُعاد حساب expected إن وصلت حركة متأخرة بوقت سابق. «جرده» = ما
+        أنشأه أو أُسند إليه: المفوَّض يُرفض بـ 403 `self_decision_forbidden`. قرار متزامن: 409 `already_decided`. بعد الإرجاع: IN_PROGRESS و`submitted_at = null`
+        ويُضاف السبب إلى `return_history`. الاعتماد يعيد الأسطر بمتوقعها بعد إعادة الحساب. دفعة لم تُعدّ تبقى كما هي. عجز أكبر من المتاح: 422 `insufficient_stock`
+        ويُرفض الاعتماد كله.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       responses:
@@ -3792,6 +3920,7 @@ paths:
                 oneOf:
                 - {$ref: '#/components/schemas/ConflictDecided'}
                 - {$ref: '#/components/schemas/ConflictStatus'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [stock_counts.approve]
   /stock-counts/{id}/return:
     post:
@@ -3836,7 +3965,7 @@ paths:
     post:
       tags: [Stock Counts & Damage]
       summary: إلغاء
-      description: 'الصلاحية: `stock_counts.create`.'
+      description: 'الصلاحية: `stock_counts.create`. قبل الإرسال أو بعده، وبسبب إلزامي.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -3901,6 +4030,7 @@ paths:
                       items: {$ref: '#/components/schemas/DamageReport'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `damage.view` أو `damage.create` أو `returns.decide`. النطاق: اللوجستي تقارير مواقع المستودع، والوكيل تقاريره، ومدير المبيعات
         والمدير التنفيذي الكل. `sort`: `pending_first` (الافتراضي) أو `-created_at`.'
       x-permissions: [damage.view, damage.create, returns.decide]
@@ -3972,8 +4102,9 @@ paths:
     post:
       tags: [Stock Counts & Damage]
       summary: قرار التالف (الأسبق يسري)
-      description: 'الصلاحية: `returns.decide`. المسؤولية إلزامية عند DAMAGED، والسبب عند REJECTED. سبب الرفض إلزامي. المسؤولية للعلم لا ذمة مالية؛ للمرتجع
-        الأربعة (منها AGENT)، وللتالف WAREHOUSE وMANUFACTURER وOTHER (وAGENT لتالف الوكيل).'
+      description: 'الصلاحية: `returns.decide`. المسؤولية إلزامية عند DAMAGED، والسبب عند REJECTED. سبب الرفض إلزامي. المسؤولية للعلم لا ذمة مالية؛ للمرتجع الأربعة
+        (منها AGENT)، وللتالف WAREHOUSE وMANUFACTURER وOTHER (وAGENT لتالف الوكيل). إشعار `return_decided` يصل الوكيل صاحب التقرير وحده، و`ref_id = null` (لا
+        سجل يُفتح).'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -4036,18 +4167,23 @@ paths:
                       items: {$ref: '#/components/schemas/Agent'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `agents.view` أو `agents.manage`. `q` في الاسم وجهة الاتصال والهاتف. الترتيب بالاسم افتراضيًا. عناصر القائمة تحمل `stock_total`
         و`sales_value_month`.'
       x-permissions: [agents.view, agents.manage]
     post:
       tags: [Agents & Sales]
       summary: إضافة ملف وكيل
-      description: 'الصلاحية: `agents.manage`.'
+      description: 'الصلاحية: `agents.manage`. `name` و`contact_name` و`phone` إلزامية.'
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/AgentInput'}
+            schema:
+              allOf:
+              - {$ref: '#/components/schemas/AgentInput'}
+              - type: object
+                required: [name, contact_name, phone]
       responses:
         '201':
           description: تم
@@ -4084,7 +4220,7 @@ paths:
     patch:
       tags: [Agents & Sales]
       summary: تعديل وكيل
-      description: 'الصلاحية: `agents.manage`. `show_on_site` و`site_phone` يقبلهما الخادم بـ `site.manage` أيضًا (وحدهما).'
+      description: 'الصلاحية: `agents.manage`. جزئي: ما لا يُرسل يبقى.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -4198,16 +4334,22 @@ paths:
                       items: {$ref: '#/components/schemas/Customer'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [customers.view, customers.create]
     post:
       tags: [Agents & Sales]
       summary: إضافة عميل (الوكيل، ضمن محافظاته)
-      description: 'الصلاحية: `customers.create`.'
+      description: 'الصلاحية: `customers.create`. لحساب وكيل وحده (403). `governorate_id` من محافظات الوكالة. اسم مكرر عند الوكيل: 422 `customer_duplicate_name`
+        تحت name. `link_visit_point_id`: جهة فعّالة بالمحافظة نفسها، غير مربوطة ولا مرفوضة، وإلا 422 تحته.'
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/CustomerInput'}
+            schema:
+              allOf:
+              - {$ref: '#/components/schemas/CustomerInput'}
+              - type: object
+                required: [name, governorate_id, phone, address]
       responses:
         '201':
           description: تم
@@ -4224,7 +4366,7 @@ paths:
   /customers/link-suggestions:
     get:
       tags: [Agents & Sales]
-      summary: اقتراح ربط بجهة زيارة (صيدلية بالمحافظة نفسها)
+      summary: اقتراح ربط بجهة زيارة (بالمحافظة نفسها)
       parameters:
       - name: name
         in: query
@@ -4254,9 +4396,10 @@ paths:
                         created_by: {$ref: '#/components/schemas/UserRef'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-      description: 'الصلاحية: `customers.create`. تُطلب بعد كتابة الاسم واختيار المحافظة (بتأخير 400ms). ترجع الاقتراحات ذات التشابه ≥ 0.6 مرتبة تنازليًا
-        حتى 3، ومعها من أضاف الجهة. رفض الاقتراح (link_visit_point_id = null) لا يُسجَّل. عميل بالاسم نفسه عند الوكيل نفسه: 422 `customer_duplicate_name`
-        تحت name.'
+        '422': {$ref: '#/components/responses/ValidationError'}
+      description: 'الصلاحية: `customers.create`. تُطلب بعد كتابة الاسم واختيار المحافظة (بتأخير 400ms). ترجع الاقتراحات ذات التشابه ≥ 0.6 مرتبة تنازليًا حتى
+        3، ومعها من أضاف الجهة. رفض الاقتراح (link_visit_point_id = null) لا يُسجَّل. عميل بالاسم نفسه عند الوكيل نفسه: 422 `customer_duplicate_name` تحت name.
+        من كل أنواع الجهات الفعّالة غير المربوطة ولا المرفوضة. محافظة خارج محافظات الوكيل: قائمة فارغة.'
       x-permissions: [customers.create]
   /customers/{id}:
     get:
@@ -4281,7 +4424,8 @@ paths:
     patch:
       tags: [Agents & Sales]
       summary: تعديل عميل
-      description: 'الصلاحية: `customers.create`.'
+      description: 'الصلاحية: `customers.create`. جزئي: ما لا يُرسل يبقى. `link_visit_point_id: null` يفك الربط. محافظة العميل الحالية مقبولة ولو لم تعد للوكالة.
+        شروط الاسم والربط كما في الإضافة.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -4343,16 +4487,18 @@ paths:
                       items: {$ref: '#/components/schemas/Delivery'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-      description: 'الصلاحية: `deliveries.create` أو `deliveries.view` أو `deliveries.approve`. النطاق: الوكيل تسليماته، و`deliveries.view` (مدير المبيعات
-        والمحاسب) الكل. `sort`: `-delivered_at` (الافتراضي) · `overdue_first` (المتأخر أولًا ثم الأقرب استحقاقًا) · `expected_payment_date`. `q` في المرجع
-        واسم العميل.'
+        '422': {$ref: '#/components/responses/ValidationError'}
+      description: 'الصلاحية: `deliveries.create` أو `deliveries.view` أو `deliveries.approve`. النطاق: الوكيل تسليماته، و`deliveries.view` (مدير المبيعات والمحاسب)
+        الكل. `sort`: `-delivered_at` (الافتراضي) · `overdue_first` (المتأخر أولًا ثم الأقرب استحقاقًا) · `expected_payment_date`. `q` في المرجع واسم العميل.
+        `payment_overdue` يشمل APPROVAL_PENDING. `is_stalled`: متأخر 30 يومًا فأكثر بلا ملف نزاع مفتوح.'
       x-permissions: [deliveries.create, deliveries.view, deliveries.approve]
     post:
       tags: [Agents & Sales]
       summary: تسجيل تسليم (→ UNPAID)
       description: 'الصلاحية: `deliveries.create`. الوكيل. التاريخ وقت الخادم. `payment_term_exceeded`، `insufficient_stock`، `batch_suspended`، `item_type_not_allowed_here`.
         الدفعات يختارها الوكيل من رصيده (FEFO اقتراح لا إلزام). تجاوز المتاح: 422 `insufficient_stock` تحت `lines.N.quantity`. دفعة موقوفة: 422 `batch_suspended`.
-        `expected_payment_date` حتى `max_payment_term_days` (يقرؤه الوكيل من GET /settings).'
+        `expected_payment_date` حتى `max_payment_term_days` (يقرؤه الوكيل من GET /settings). صنف معطّل أو بلا سعر سارٍ: 422 تحت `lines.N.item_id`. دفعة منتهية:
+        422 `batch_expired`. القيمة بسعر اليوم. لحساب وكيل وحده.'
       requestBody:
         required: true
         content:
@@ -4422,7 +4568,8 @@ paths:
     post:
       tags: [Agents & Sales]
       summary: طلب إلغاء أو شطب (→ APPROVAL_PENDING)
-      description: 'الصلاحية: `deliveries.collect`. الوكيل. الإلغاء: التسليم لم يحدث فتعود البضاعة. الشطب: حدث ولن يُدفع.'
+      description: 'الصلاحية: `deliveries.collect`. الوكيل. الإلغاء: التسليم لم يحدث فتعود البضاعة. الشطب: حدث ولن يُدفع. من UNPAID وحدها (409 `invalid_status`).
+        على التسليم مرتجع معلّق: 422 تحت `type`، وكذلك CANCEL بعد قبول مرتجع.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -4460,8 +4607,8 @@ paths:
     post:
       tags: [Agents & Sales]
       summary: قرار المدير التنفيذي على الإلغاء أو الشطب
-      description: 'الصلاحية: `deliveries.approve`. اعتماد الإلغاء → CANCELLED (تعود الكمية لرصيد الوكيل)، اعتماد الشطب → WRITTEN_OFF، الرفض → UNPAID. يشمله
-        التفويض.'
+      description: 'الصلاحية: `deliveries.approve`. اعتماد الإلغاء → CANCELLED (تعود الكمية لرصيد الوكيل)، اعتماد الشطب → WRITTEN_OFF، الرفض → UNPAID. يشمله التفويض.
+        `reason` اختياري. قرار سابق: 409 `already_decided`؛ لم يُطلب اعتماد: 409 `invalid_status`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -4503,7 +4650,7 @@ paths:
       tags: [Agents & Sales]
       summary: إحالة الدين المتعثر للقانوني
       description: 'الصلاحية: `disputes.refer`. ينشئ ملف نزاع بالمرحلة 1 فورًا (الملاحظة تصير وصفه)، ويفتحه القانوني في I20. محال مسبقًا: 409 `already_referred`؛
-        ليس UNPAID: 409 `invalid_status`. بعد الإحالة يرى الوكيل رقم النزاع ويبقى التحصيل متاحًا.'
+        ليس UNPAID: 409 `invalid_status`. بعد الإحالة يرى الوكيل رقم النزاع ويبقى التحصيل متاحًا. أي تسليم UNPAID يُحال ولو لم يتعثر. `note` حتى 1000 حرف.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -4534,6 +4681,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [disputes.refer]
   /deliveries/preview:
     post:
@@ -4616,8 +4764,10 @@ paths:
                       due_soon_count: {type: integer, description: يستحق خلال payment_alert_days_before}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-      description: 'الصلاحية: `receivables.view` أو `deliveries.collect`. الوكيل (`deliveries.collect`) يرى صفّه وحده. `collection_rate_pct` للفترة from/to
-        (الافتراضي الشهر الجاري)، و`totals` تجمع كل الوكلاء بالنطاق.'
+        '422': {$ref: '#/components/responses/ValidationError'}
+      description: 'الصلاحية: `receivables.view` أو `deliveries.collect`. الوكيل (`deliveries.collect`) يرى صفّه وحده. `collection_rate_pct` للفترة from/to (الافتراضي
+        الشهر الجاري)، و`totals` تجمع كل الوكلاء بالنطاق. `month` (YYYY-MM) أو `from`/`to`، لا معًا (422). `collection_rate_pct`: المدفوع مما استحق (`expected_payment_date`)
+        في الفترة؛ الملغى خارج الحساب، والمشطوب غير مدفوع، و0 إن لم يستحق شيء.'
       x-permissions: [receivables.view, deliveries.collect]
   /customer-returns:
     get:
@@ -4651,14 +4801,16 @@ paths:
                       items: {$ref: '#/components/schemas/CustomerReturn'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `returns.create` أو `returns.decide`. `sort`: `pending_first` (الافتراضي) أو `-created_at`.'
       x-permissions: [returns.create, returns.decide]
     post:
       tags: [Returns]
       summary: مرتجع مربوط بسطر التسليم
-      description: 'الصلاحية: `returns.create`. الكمية ≤ returnable_quantity بقفل السطر (`return_exceeds_delivered`). «سحب دفعة» يُفرض للدفعة الموقوفة.
-        يُقبل على تسليم UNPAID أو PAID بقي فيه `returnable_quantity`؛ لا على CANCELLED وWRITTEN_OFF وAPPROVAL_PENDING (409 `invalid_status`). الأسباب من
-        return_reasons؛ سطر من دفعة موقوفة يفرض `BATCH_RECALL` (يملؤه الخادم). صور اختيارية (`attachments`، حتى 3).'
+      description: 'الصلاحية: `returns.create`. الكمية ≤ returnable_quantity بقفل السطر (`return_exceeds_delivered`). «سحب دفعة» يُفرض للدفعة الموقوفة. يُقبل
+        على تسليم UNPAID أو PAID بقي فيه `returnable_quantity`؛ لا على CANCELLED وWRITTEN_OFF وAPPROVAL_PENDING (409 `invalid_status`). الأسباب من return_reasons؛
+        سطر من دفعة موقوفة يفرض `BATCH_RECALL` (يملؤه الخادم). صور اختيارية (`attachments`، حتى 3). لحساب وكيل وحده. `reason_id` إلزامي في الجسم حتى حين يستبدله
+        الخادم.'
       requestBody:
         required: true
         content:
@@ -4687,6 +4839,16 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/ValidationError'}
+        '409':
+          description: حالة التسليم لا تسمح بمرتجع (invalid_status)
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Error'}
+                - type: object
+                  properties:
+                    current_status: {$ref: '#/components/schemas/DeliveryStatus'}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       x-permissions: [returns.create]
@@ -4694,8 +4856,9 @@ paths:
     post:
       tags: [Returns]
       summary: قرار المرتجع (الأسبق يسري)
-      description: 'الصلاحية: `returns.decide`. RESTOCKED لرصيد الوكيل؛ DAMAGED مع المسؤولية؛ REJECTED بسبب. المقبول ينقص القيمة التقديرية للتسليم. سبب
-        الرفض إلزامي. المسؤولية للعلم لا ذمة مالية؛ للمرتجع الأربعة (منها AGENT)، وللتالف WAREHOUSE وMANUFACTURER وOTHER (وAGENT لتالف الوكيل).'
+      description: 'الصلاحية: `returns.decide`. RESTOCKED لرصيد الوكيل؛ DAMAGED مع المسؤولية؛ REJECTED بسبب. المقبول ينقص القيمة التقديرية للتسليم. سبب الرفض
+        إلزامي. المسؤولية للعلم لا ذمة مالية؛ للمرتجع الأربعة (منها AGENT)، وللتالف WAREHOUSE وMANUFACTURER وOTHER (وAGENT لتالف الوكيل). RESTOCKED وDAMAGED ينقصان
+        القيمة ولو كان التسليم PAID (لا سجل لردّ مبلغ)، ولا تتغير حالة التسليم: ما أُرجع كله يبقى بحالته بقيمة 0.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -4782,6 +4945,7 @@ paths:
                       items: {$ref: '#/components/schemas/AgentReturn'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `agent_returns.create` أو `agent_returns.create_on_behalf` أو `agent_returns.receive` أو `returns.decide`. النطاق: الوكيل
         إرجاعاته، اللوجستي (`agent_returns.receive`) IN_TRANSIT وRECEIVED وحدهما، ومدير المبيعات والمدير التنفيذي الكل. `sort`: `pending_first` (الافتراضي:
         المعلّق أولًا ثم الأحدث) أو `-created_at`.'
@@ -4790,8 +4954,9 @@ paths:
       tags: [Returns]
       summary: طلب إرجاع (الوكيل، أو مدير المبيعات عن وكيل معطَّل)
       description: 'الصلاحية: `agent_returns.create` أو `agent_returns.create_on_behalf`. `agent_returns.create` للوكيل عن نفسه، و`agent_returns.create_on_behalf`
-        لمدير المبيعات عن وكيل معطَّل (مع agent_id). المنتجات ودفعاتها من رصيد الوكيل، والموقوفة مسموحة؛ وجود دفعة موقوفة يفرض السبب `BATCH_RECALL` (يملؤه
-        الخادم إن غاب). الحالة بعد الإنشاء PENDING دائمًا، حتى لما ينشئه مدير المبيعات (يقرّره في M08). 422 `insufficient_stock` على الكمية.'
+        لمدير المبيعات عن وكيل معطَّل (مع agent_id). المنتجات ودفعاتها من رصيد الوكيل، والموقوفة مسموحة؛ وجود دفعة موقوفة يفرض السبب `BATCH_RECALL` (يملؤه الخادم
+        إن غاب). الحالة بعد الإنشاء PENDING دائمًا، حتى لما ينشئه مدير المبيعات (يقرّره في M08). 422 `insufficient_stock` على الكمية. `agent_id` إلزامي لغير حساب
+        الوكيل، ولا يُطلب عن وكيل يعمل (422 تحته)؛ «المعطَّل»: ملفه معطّل أو لا حساب فعّال له. `reason_id` إلزامي إلا مع دفعة موقوفة. الكمية لا تُحجز حتى الموافقة.'
       requestBody:
         required: true
         content:
@@ -4831,8 +4996,9 @@ paths:
     post:
       tags: [Returns]
       summary: اعتماد (→ IN_TRANSIT) أو رفض
-      description: 'الصلاحية: `returns.decide`. `to_location_id` إلزامي مع APPROVED (المستودع المستلِم؛ إن وُجد مستودع واحد يُملأ به افتراضيًا إن غاب).
-        سبب الرفض إلزامي.'
+      description: 'الصلاحية: `returns.decide`. `to_location_id` إلزامي مع APPROVED (المستودع المستلِم؛ إن وُجد مستودع واحد يُملأ به افتراضيًا إن غاب). سبب الرفض
+        إلزامي. الموافقة تحجز الكمية (`in_transit_out`)، وإن لم تعد متوفرة: 422 `insufficient_stock` تحت `lines.N.quantity`. إشعار الرفض `return_decided` بلا
+        `ref_id`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -4872,7 +5038,8 @@ paths:
       tags: [Returns]
       summary: تأكيد الاستلام كاملًا (اللوجستي)
       description: 'الصلاحية: `agent_returns.receive`. الاستلام كامل دائمًا (الحالة RECEIVED). إن وصل أقل مما أُرسل يُرسل اللوجستي `lines[{line_id, actual_quantity}]`
-        فيُسجَّل الفرق فرق مخزون على الوكيل بعلامة STOCK_DISCREPANCY. يصل الوكيل ومدير المبيعات إشعار `agent_return_received`. سبقه غيره: 409 `invalid_status`.'
+        فيُسجَّل الفرق فرق مخزون على الوكيل بعلامة STOCK_DISCREPANCY. يصل الوكيل ومدير المبيعات إشعار `agent_return_received`. سبقه غيره: 409 `invalid_status`.
+        `actual_quantity` لا تتجاوز المرسل (422). النقص يبقى على رصيد الوكيل. بلا `lines` يعني وصول الكل.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       responses:
@@ -4892,6 +5059,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ConflictStatus'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       requestBody:
         required: false
         content:
@@ -4968,6 +5136,7 @@ paths:
         in: query
         schema: {type: boolean}
         description: مرادف has_customer=false لزيارة مدير المبيعات (M09)
+      - {name: sort, in: query, schema: {type: string, enum: [name, -name], default: name}}
       responses:
         '200':
           description: OK
@@ -4983,8 +5152,10 @@ paths:
                       items: {$ref: '#/components/schemas/VisitPoint'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-      description: 'الصلاحية: `visit_points.view` أو `visit_points.manage` أو `visit_points.merge` أو `manager_visits.create`. النطاق: المندوب محافظته،
-        ومدير المبيعات الجهات للقراءة (لزيارته M09)، والمراقبة ومدير المكتب العلمي الكل. `bbox` للخريطة يعيد كل الجهات الظاهرة حتى 2000 بلا ترقيم.'
+        '422': {$ref: '#/components/responses/ValidationError'}
+      description: 'الصلاحية: `visit_points.view` أو `visit_points.manage` أو `visit_points.merge` أو `manager_visits.create`. النطاق: المندوب محافظته، ومدير
+        المبيعات الجهات للقراءة (لزيارته M09)، والمراقبة ومدير المكتب العلمي الكل. `bbox` للخريطة يعيد كل الجهات الظاهرة حتى 2000 بلا ترقيم. `sort`: `name` (الافتراضي).
+        مع `bbox` يكون `meta.per_page = 2000`.'
       x-permissions: [visit_points.view, visit_points.manage, visit_points.merge, manager_visits.create]
   /visit-points/{id}:
     get:
@@ -5043,8 +5214,9 @@ paths:
     post:
       tags: [Field]
       summary: دمج جهتين مكررتين (المراقبة)
-      description: 'الصلاحية: `visit_points.merge`. تنتقل زيارات الأخرى وربط العميل إلى الباقية وتُعطَّل الأخرى، في معاملة واحدة، ويُغلق DUPLICATE_POINT.
-        إن كان للجهتين عميلان مربوطان: 409 `both_points_linked` (يُفكّ ربط أحدهما من صفحة العميل أولًا).'
+      description: 'الصلاحية: `visit_points.merge`. تنتقل زيارات الأخرى وربط العميل إلى الباقية وتُعطَّل الأخرى، في معاملة واحدة، ويُغلق DUPLICATE_POINT. إن كان
+        للجهتين عميلان مربوطان: 409 `both_points_linked` (يُفكّ ربط أحدهما من صفحة العميل أولًا). الباقية فعّالة (422 تحت `keep_id`)، والمدمجة لا تُدمج ثانية،
+        والجهتان بالمحافظة نفسها (422 تحت `merge_id`).'
       requestBody:
         required: true
         content:
@@ -5079,7 +5251,7 @@ paths:
     post:
       tags: [Field]
       summary: رفض جماعي لزيارات جهة
-      description: 'الصلاحية: `visits.decide`.'
+      description: 'الصلاحية: `visits.decide`. يشمل الزيارات المؤكدة. الرد `{rejected_count}` بلا `data`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -5109,8 +5281,8 @@ paths:
     post:
       tags: [Field]
       summary: رفض جماعي لزيارات عدة جهات
-      description: 'الصلاحية: `visits.decide`. معاملة واحدة؛ السبب واحد للكل. يرجع عدد الزيارات المرفوضة لكل جهة. رفض الزيارات غير رفض الجهة (تعطيلها بقرار
-        العلامة).'
+      description: 'الصلاحية: `visits.decide`. معاملة واحدة؛ السبب واحد للكل. يرجع عدد الزيارات المرفوضة لكل جهة. رفض الزيارات غير رفض الجهة (تعطيلها بقرار العلامة).
+        حتى 100 جهة.'
       requestBody:
         required: true
         content:
@@ -5147,7 +5319,7 @@ paths:
     post:
       tags: [Field]
       summary: إعادة تفعيل جهة معطّلة يدويًا أو مرفوضة
-      description: 'الصلاحية: `visit_points.manage`. لا تُعاد المدمجة. بسبب إلزامي.'
+      description: 'الصلاحية: `visit_points.manage`. لا تُعاد المدمجة. بسبب إلزامي. فعّالة أو مدمجة: 409 `invalid_status`. المرفوضة تعود ACCEPTED.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -5175,6 +5347,8 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ConflictStatus'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '404': {$ref: '#/components/responses/NotFound'}
       x-permissions: [visit_points.manage]
   /visits:
     get:
@@ -5658,8 +5832,8 @@ paths:
     get:
       tags: [Leaves]
       summary: الإجازات
-      description: 'الصلاحية: `leaves.create` أو `leaves.approve` أو `leaves.view_all`. scope=mine إجازاتي، to_decide ما ينتظر قراري، all لمدير المحاسبة
-        (اطلاع).'
+      description: 'الصلاحية: `leaves.create` أو `leaves.approve` أو `leaves.view_all`. scope=mine إجازاتي، to_decide ما ينتظر قراري، all لمدير المحاسبة (اطلاع).
+        `scope` افتراضيًا mine؛ `all` يلزمه `leaves.view_all` (403). `from`/`to` تُرجع ما يتقاطع مع الفترة. `q` في اسم الموظف.'
       parameters:
       - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/PerPage'}
@@ -5675,6 +5849,7 @@ paths:
       - {$ref: '#/components/parameters/From'}
       - {$ref: '#/components/parameters/To'}
       - {$ref: '#/components/parameters/Q'}
+      - {name: sort, in: query, schema: {type: string, enum: [created_at, -created_at], default: -created_at}}
       responses:
         '200':
           description: OK
@@ -5690,13 +5865,15 @@ paths:
                       items: {$ref: '#/components/schemas/Leave'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [leaves.create, leaves.approve, leaves.view_all]
     post:
       tags: [Leaves]
       summary: طلب إجازة (الموظفون من الويب)
-      description: 'الصلاحية: `leaves.create`. المندوب يطلب من التطبيق عبر المزامنة. يجوز يوم مضى ضمن الشهر الحالي (وإلا `leave_before_current_month`).
-        الوكلاء خارج ذلك. السبب اختياري (إلزامي لإجازة تبدأ بيوم مضى). تداخل مع إجازة معلّقة أو معتمدة: 422 `leave_overlap` تحت from. لا رصيد إجازات ولا
-        حد أعلى في v4.'
+      description: 'الصلاحية: `leaves.create`. المندوب يطلب من التطبيق عبر المزامنة. يجوز يوم مضى ضمن الشهر الحالي (وإلا `leave_before_current_month`). الوكلاء
+        خارج ذلك. السبب اختياري (إلزامي لإجازة تبدأ بيوم مضى). تداخل مع إجازة معلّقة أو معتمدة: 422 `leave_overlap` تحت from. لا رصيد إجازات ولا حد أعلى في v4.
+        الموافق: المدير المباشر إن كان فعّالًا ويحمل `leaves.approve`، وإلا المدير التنفيذي. المدير التنفيذي بلا مدير قادر: تُعتمد إجازته فورًا. لا موافق: 422
+        تحت `from`.'
       requestBody:
         required: true
         content:
@@ -5747,14 +5924,16 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
-      description: 'الصلاحية: `leaves.create`. المعلّقة، والمعتمدة قبل بدئها.'
+      description: 'الصلاحية: `leaves.create`. المعلّقة، والمعتمدة قبل بدئها. لصاحبها وحده (غيره 404). المرفوضة والملغاة والمعتمدة التي بدأت: 409 `leave_already_decided`.
+        إلغاء المعتمدة يُشعر الموافق ومن قرّر (`leave_cancelled`).'
       x-permissions: [leaves.create]
   /leaves/{id}/decision:
     post:
       tags: [Leaves]
       summary: قرار المدير المباشر
-      description: 'الصلاحية: `leaves.approve`. الموافق هو approver (المدير المباشر وقت الطلب). اعتماد أيام مضت يُغلق علامات ATTENDANCE لها. إجازات رؤساء
-        الأقسام لا يشملها التفويض. السبب إلزامي للرفض. المفوَّض لا يرى إجازات رؤساء الأقسام في scope=to_decide.'
+      description: 'الصلاحية: `leaves.approve`. الموافق هو approver (المدير المباشر وقت الطلب). اعتماد أيام مضت يُغلق علامات ATTENDANCE لها. إجازات رؤساء الأقسام
+        لا يشملها التفويض. السبب إلزامي للرفض. المفوَّض لا يرى إجازات رؤساء الأقسام في scope=to_decide. إجازة ملغاة: 409 `invalid_status` و`changed_by` صاحبها.
+        قرار المستخدم في إجازته: 403 `self_decision_forbidden`. إن صار الموافق معطَّلًا أو بلا صلاحية فالقرار للمدير التنفيذي (ومفوَّضه).'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -8661,9 +8840,10 @@ paths:
     post:
       tags: [System]
       summary: رفع ملف أو صورة
-      description: 'لأي مستخدم مسجّل (النطاق على الخادم). صورة الزيارة: purpose=visit_photo مع `visit_client_uuid`؛ يرفعها الطابور الخلفي بأي ترتيب مع push
-        (تُحفظ وتُربط بالزيارة متى وصلت) فتصير photo_status=UPLOADED وتُغلق PHOTO_PENDING آليًا. يُقبل من أي إصدار للتطبيق. **الحدود لكل غرض** في `x-upload-limits`؛
-        تجاوز الحجم 413 `file_too_large`، والنوع غير المسموح 422 `file_type_not_allowed`.'
+      description: 'لأي مستخدم مسجّل (النطاق على الخادم). صورة الزيارة: purpose=visit_photo مع `visit_client_uuid`؛ يرفعها الطابور الخلفي بأي ترتيب مع push (تُحفظ
+        وتُربط بالزيارة متى وصلت) فتصير photo_status=UPLOADED وتُغلق PHOTO_PENDING آليًا. يُقبل من أي إصدار للتطبيق. **الحدود لكل غرض** في `x-upload-limits`؛
+        تجاوز الحجم 413 `file_too_large`، والنوع غير المسموح 422 `file_type_not_allowed`. `visit_client_uuid` إلزامي مع visit_photo. `image/*` هنا: jpeg وpng
+        وwebp وgif وheic وheif (بلا SVG)، وHEIC/HEIF بلا مصغّرة.'
       security:
       - clerkAuth: []
       - repAuth: []
@@ -8895,8 +9075,9 @@ components:
       in: header
       required: false
       schema: {type: string, format: uuid}
-      description: 'يولّده العميل لكل محاولة إنشاء. إعادة الطلب بالمفتاح نفسه خلال 24 ساعة ترجع الرد الأول نفسه دون إنشاء ثانٍ؛ المفتاح نفسه بجسم مختلف:
-        422 `idempotency_key_reused`.'
+      description: 'يولّده العميل لكل محاولة إنشاء. إعادة الطلب بالمفتاح نفسه خلال 24 ساعة ترجع الرد الأول نفسه دون إنشاء ثانٍ؛ المفتاح نفسه بجسم مختلف: 422 `idempotency_key_reused`.
+        يُحفظ المفتاح عند النجاح وحده، فالمحاولة الفاشلة تُعاد به بعد تصحيحها. الرد المعاد يحمل الترويسة `Idempotency-Replayed: true` (غير مكشوفة للمتصفح في CORS).
+        مفتاح ليس UUID: 422.'
     Sort:
       name: sort
       in: query
@@ -8988,6 +9169,19 @@ components:
             nullable: true
             description: إن كان القرار بالتفويض
       description: قرار سابق وصل الخادم أولًا (code = already_decided). القرار الأول هو الساري.
+    ConflictHandledByServer:
+      allOf:
+      - {$ref: '#/components/schemas/Error'}
+      - type: object
+        properties:
+          decided_at: {type: string, format: date-time}
+          reason: {type: string, nullable: true}
+          on_behalf_of:
+            type: object
+            allOf:
+            - {$ref: '#/components/schemas/UserRef'}
+            nullable: true
+      description: '409 `already_handled` لحدث عالجه الخادم آليًا: لا قرار لأحد، فلا `current_status` ولا `decided_by`.'
     Paginated:
       type: object
       properties:
@@ -9396,7 +9590,6 @@ components:
           type: string
           enum: [WEB, REP]
           description: يجب أن يطابق منصة الدور (422 `role_platform_mismatch`)
-      required: [name, type, role_id]
       description: WEB يلزمه email (أي بريد يصله الرمز أو حساب Google؛ فريد)، وREP يلزمه phone (فريد). `is_department_head` يلزمه department. 422 `email_taken` / `phone_taken`.
     Profile:
       type: object
@@ -9644,9 +9837,9 @@ components:
         report_deadline_work_days:
           type: object
           properties:
-            MONTHLY: {type: integer, example: 3}
-            QUARTERLY: {type: integer, example: 7}
-            ANNUAL: {type: integer, example: 14}
+            MONTHLY: {type: integer, example: 3, minimum: 1, maximum: 60}
+            QUARTERLY: {type: integer, example: 7, minimum: 1, maximum: 60}
+            ANNUAL: {type: integer, example: 14, minimum: 1, maximum: 60}
         timezone: {type: string, example: Asia/Damascus, readOnly: true}
         low_rep_sample_balance: {type: integer, example: 10, minimum: 0, maximum: 1000, description: حد «الرصيد المنخفض» لعينات المندوب (M17)}
         payment_due_soon_days: {type: integer, readOnly: true, example: 3, description: «قريبًا» في مستحقات الوكيل = payment_alert_days_before}
@@ -9660,7 +9853,7 @@ components:
       properties:
         min_app_version: {type: string, example: 1.3.0, pattern: ^\d+\.\d+\.\d+$}
         latest_app_version: {type: string, pattern: ^\d+\.\d+\.\d+$, example: 1.4.0, description: يُدخله IT مع كل إصدار جديد؛ يجب ألا يقل عن min_app_version}
-        apk_url: {type: string, format: uri, description: رابط خارجي لملف APK (لا يُرفع الملف إلى النظام)؛ إلزامي}
+        apk_url: {type: string, format: uri, nullable: true, description: رابط خارجي لملف APK (لا يُرفع الملف إلى النظام)؛ null قبل أول إصدار}
       required: [min_app_version, latest_app_version, apk_url]
     SiteSettings:
       type: object
@@ -9806,7 +9999,6 @@ components:
           properties:
             amount: {$ref: '#/components/schemas/Money'}
         deactivation_reason: {type: string, maxLength: 1000, description: اختياري مع `is_active = false`؛ يُحفظ ويُسجَّل في التدقيق، ويُتجاهل في غير ذلك}
-      required: [name, sku, type]
     PricePeriod:
       type: object
       properties:
@@ -9822,7 +10014,7 @@ components:
       - type: object
         properties:
           item: {$ref: '#/components/schemas/ItemRef'}
-          received_total: {type: integer, description: كل ما أُدخل من هذه الدفعة إلى المستودع منذ أول إدخال («الكمية الكلية»)}
+          received_total: {type: integer, description: كل ما أُدخل من هذه الدفعة إلى المستودع منذ أول إدخال، دون الإدخالات المعكوسة («الكمية الكلية»)}
           warehouse_on_hand: {type: integer, description: المتاح الآن في مواقع المستودع}
           days_to_expiry: {type: integer, description: سالب للمنتهية (منتهية منذ N يومًا)}
           suspended_reason: {type: string, nullable: true, description: سبب آخر إيقاف؛ null بعد الفك (التاريخ الكامل في /recalls)}
@@ -10390,7 +10582,6 @@ components:
         phone: {$ref: '#/components/schemas/Phone'}
         address: {type: string}
         link_visit_point_id: {type: integer, description: تأكيد الربط بجهة زيارة مقترحة, nullable: true}
-      required: [name, governorate_id, phone, address]
     DeliveryLine:
       type: object
       properties:
@@ -10462,6 +10653,7 @@ components:
             id: {type: integer}
             referred_at: {type: string, format: date-time}
             status: {type: string}
+          description: ملف النزاع؛ null دائمًا لحساب الوكيل (يرى `dispute_id` وحده)
       description: القيمة التقديرية = Σ(الكمية − المرتجع المقبول) × السعر المنسوخ — للأداء لا للمحاسبة
     DeliveryInput:
       type: object

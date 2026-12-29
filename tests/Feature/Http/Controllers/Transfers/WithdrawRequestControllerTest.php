@@ -207,8 +207,6 @@ class WithdrawRequestControllerTest extends StockTestCase
         $this->assertSame([$first], $ids('?status=REQUESTED'));
         $this->assertSame([$second, $first], $ids("?rep_id={$this->rep->id}"));
         $this->assertSame([], $ids('?from=2027-03-11'));
-        // The contract lists no 422 here.
-        $this->withoutContractCheck();
         $this->getJson(self::URL.'?status=GONE')->assertUnprocessable()->assertJsonValidationErrors('status');
     }
 

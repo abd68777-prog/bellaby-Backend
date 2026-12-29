@@ -75,12 +75,12 @@ class UploadControllerTest extends TestCase
     {
         $this->signIn(User::factory()->create(), 'clerk');
 
-        $this->withoutContractCheck()->postJson(self::URL)
+        $this->postJson(self::URL)
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['file', 'purpose']);
-        $this->withoutContractCheck()->post(self::URL, ['file' => UploadedFile::fake()->image('a.jpg'), 'purpose' => 'avatar'], ['Accept' => 'application/json'])
+        $this->post(self::URL, ['file' => UploadedFile::fake()->image('a.jpg'), 'purpose' => 'avatar'], ['Accept' => 'application/json'])
             ->assertJsonValidationErrors(['purpose']);
-        $this->withoutContractCheck()->upload(UploadedFile::fake()->image('a.jpg'), UploadPurpose::VisitPhoto)
+        $this->upload(UploadedFile::fake()->image('a.jpg'), UploadPurpose::VisitPhoto)
             ->assertJsonValidationErrors(['visit_client_uuid']);
         $this->assertDatabaseCount('uploads', 0);
     }
@@ -110,7 +110,7 @@ class UploadControllerTest extends TestCase
         $this->signIn(User::factory()->create(), 'clerk');
         $dropped = new UploadedFile(__FILE__, 'huge.pdf', error: UPLOAD_ERR_INI_SIZE, test: true);
 
-        $this->withoutContractCheck()->upload($dropped, UploadPurpose::Contract)
+        $this->upload($dropped, UploadPurpose::Contract)
             ->assertStatus(413)
             ->assertJsonPath('code', 'file_too_large');
     }

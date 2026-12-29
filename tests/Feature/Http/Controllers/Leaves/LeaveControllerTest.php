@@ -156,7 +156,7 @@ class LeaveControllerTest extends TestCase
 
     public function test_the_shape_of_a_request_is_checked(): void
     {
-        $this->withoutContractCheck()->postJson(self::URL)->assertUnprocessable()->assertJsonValidationErrors(['from', 'to']);
+        $this->postJson(self::URL)->assertUnprocessable()->assertJsonValidationErrors(['from', 'to']);
         $this->ask('2027-03-20', '2027-03-19')->assertUnprocessable()->assertJsonValidationErrors(['to']);
 
         $this->assertDatabaseCount('leaves', 0);
@@ -218,7 +218,7 @@ class LeaveControllerTest extends TestCase
         $id = $this->leave()->id;
         $this->signIn($this->manager);
 
-        $this->withoutContractCheck()->decide($id, 'REJECTED')->assertUnprocessable()->assertJsonValidationErrors(['reason']);
+        $this->decide($id, 'REJECTED')->assertUnprocessable()->assertJsonValidationErrors(['reason']);
         $this->decide($id, 'REJECTED', 'ضغط عمل')->assertOk()->assertJsonPath('data.decision_reason', 'ضغط عمل');
     }
 

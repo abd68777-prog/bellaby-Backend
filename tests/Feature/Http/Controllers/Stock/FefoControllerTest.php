@@ -54,8 +54,6 @@ class FefoControllerTest extends StockTestCase
         $this->getJson($this->url($this->warehouse->id, 1, 1))->assertForbidden();
 
         $this->signIn($this->logistics);
-        // The contract names no 422.
-        $this->withoutContractCheck();
         $this->getJson('/api/v1/stock/fefo-suggestion?quantity=0')->assertUnprocessable()->assertJsonValidationErrors(['location_id', 'item_id', 'quantity']);
 
         Auth::forgetGuards();

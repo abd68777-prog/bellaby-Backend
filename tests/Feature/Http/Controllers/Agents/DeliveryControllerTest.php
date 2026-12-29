@@ -111,7 +111,7 @@ class DeliveryControllerTest extends DeliveryTestCase
 
     public function test_the_input_is_checked(): void
     {
-        $this->withoutContractCheck()->postJson(self::URL)
+        $this->postJson(self::URL)
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['customer_id', 'expected_payment_date', 'lines']);
 
@@ -221,7 +221,7 @@ class DeliveryControllerTest extends DeliveryTestCase
     {
         $id = $this->deliver();
 
-        $this->withoutContractCheck()->postJson(self::URL."/{$id}/request-approval", ['type' => 'REFUND'])
+        $this->postJson(self::URL."/{$id}/request-approval", ['type' => 'REFUND'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['type', 'reason']);
     }

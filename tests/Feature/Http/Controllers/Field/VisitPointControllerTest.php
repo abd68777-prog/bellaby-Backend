@@ -134,7 +134,7 @@ class VisitPointControllerTest extends StockTestCase
         $this->assertEqualsCanonicalizing([$clinic->id, $closed->id], $this->ids('?not_customer=true'));
         $this->assertSame([$amal->id], $this->ids('?bbox=37,36,38,37'));
         $this->withoutContractFields('data.*.reps')->getJson(self::URL.'?bbox=35,33,38,37')->assertOk()->assertJsonPath('meta.per_page', 2000);
-        $this->withoutContractCheck()->getJson(self::URL.'?bbox=1,2,3')->assertUnprocessable()->assertJsonValidationErrors(['bbox']);
+        $this->getJson(self::URL.'?bbox=1,2,3')->assertUnprocessable()->assertJsonValidationErrors(['bbox']);
     }
 
     public function test_the_list_asks_the_same_queries_however_long_it_is(): void
@@ -271,7 +271,7 @@ class VisitPointControllerTest extends StockTestCase
     {
         $point = $this->point(['status' => VisitPointStatus::Disabled]);
 
-        $this->withoutContractCheck()->postJson(self::URL."/{$point->id}/reactivate")->assertUnprocessable()->assertJsonValidationErrors(['reason']);
+        $this->postJson(self::URL."/{$point->id}/reactivate")->assertUnprocessable()->assertJsonValidationErrors(['reason']);
     }
 
     public function test_reactivating_is_refused_for_a_merged_or_active_point(): void

@@ -116,7 +116,6 @@ class PendingDecisionControllerTest extends TestCase
 
     public function test_an_unknown_kind_receives_a_422(): void
     {
-        $this->withoutContractCheck();
         $this->actingAsRole(SystemRole::It);
 
         $this->getJson(self::URL.'?kind=NOTHING')->assertUnprocessable()->assertJsonValidationErrors('kind.0');

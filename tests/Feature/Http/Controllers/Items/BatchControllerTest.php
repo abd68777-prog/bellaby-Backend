@@ -224,8 +224,6 @@ class BatchControllerTest extends StockTestCase
         $item = Item::factory()->create(['name' => 'حليب']);
         $batch = Batch::factory()->create(['item_id' => $item->id, 'batch_no' => '=1/2']);
         $this->receive($batch, $this->warehouse, 10);
-        // The contract describes only the JSON body.
-        $this->withoutContractCheck();
         $url = self::URL."/{$batch->id}/recall-trace?format=";
 
         $sheet = $this->get("{$url}xlsx")->assertOk();

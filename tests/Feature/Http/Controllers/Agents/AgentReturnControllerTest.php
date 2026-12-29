@@ -113,7 +113,7 @@ class AgentReturnControllerTest extends StockTestCase
 
     public function test_the_input_is_checked(): void
     {
-        $this->withoutContractCheck()->postJson(self::URL)->assertUnprocessable()->assertJsonValidationErrors(['lines']);
+        $this->postJson(self::URL)->assertUnprocessable()->assertJsonValidationErrors(['lines']);
 
         $this->send(changes: ['reason_id' => null])->assertUnprocessable()->assertJsonValidationErrors(['reason_id']);
         $this->send(changes: ['agent_id' => Agent::factory()->create()->id])->assertUnprocessable()->assertJsonValidationErrors(['agent_id']);
@@ -251,7 +251,7 @@ class AgentReturnControllerTest extends StockTestCase
         Notification::fake();
         $id = $this->asked();
 
-        $this->withoutContractCheck()->decide($id, $this->sales, ['decision' => 'REJECTED'])->assertUnprocessable()->assertJsonValidationErrors(['reason']);
+        $this->decide($id, $this->sales, ['decision' => 'REJECTED'])->assertUnprocessable()->assertJsonValidationErrors(['reason']);
         $this->decide($id, $this->sales, ['decision' => 'REJECTED', 'reason' => 'ليس الآن'])
             ->assertOk()
             ->assertJsonPath('data.status', 'REJECTED')
@@ -328,8 +328,6 @@ class AgentReturnControllerTest extends StockTestCase
     {
         $id = $this->approved();
         $line = AgentReturn::query()->findOrFail($id)->lines->sole()->id;
-        // The contract lists no 422 for this operation.
-        $this->withoutContractCheck();
 
         $this->receiveIt($id, [['line_id' => $line, 'actual_quantity' => 11]])->assertUnprocessable()->assertJsonValidationErrors(['lines.0.actual_quantity']);
         $this->receiveIt($id, [['line_id' => 999, 'actual_quantity' => 1]])->assertUnprocessable()->assertJsonValidationErrors(['lines.0.line_id']);

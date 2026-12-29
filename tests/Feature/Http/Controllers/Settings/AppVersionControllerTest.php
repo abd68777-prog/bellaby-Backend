@@ -46,8 +46,6 @@ class AppVersionControllerTest extends TestCase
 
     public function test_before_the_first_release_no_version_is_too_old(): void
     {
-        // The contract requires a link, and there is none to give yet.
-        $this->withoutContractCheck();
 
         $this->getJson(self::URL)->assertOk()->assertJsonPath('data', ['min_app_version' => '0.0.0', 'latest_app_version' => '0.0.0', 'apk_url' => null]);
     }

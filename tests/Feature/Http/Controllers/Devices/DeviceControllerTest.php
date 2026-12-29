@@ -127,7 +127,6 @@ class DeviceControllerTest extends TestCase
      */
     public function test_wrong_input_receives_a_422_and_an_unknown_device_a_404(): void
     {
-        $this->withoutContractCheck();
         $device = Device::factory()->create();
 
         $this->postJson(self::URL."/{$device->id}/revoke")->assertUnprocessable()->assertJsonValidationErrors('reason');

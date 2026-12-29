@@ -136,8 +136,6 @@ class SampleRequestControllerTest extends StockTestCase
     public function test_an_overlong_reason_or_a_bad_filter_receives_a_422(): void
     {
         $id = $this->ask();
-        // The contract lists no 422 for these two operations.
-        $this->withoutContractCheck();
 
         $this->postJson(self::URL."/{$id}/cancel", ['reason' => str_repeat('x', 1001)])->assertUnprocessable()->assertJsonValidationErrors('reason');
         $this->getJson(self::URL.'?status=GONE&requested_by=someone')->assertUnprocessable()->assertJsonValidationErrors(['status', 'requested_by']);

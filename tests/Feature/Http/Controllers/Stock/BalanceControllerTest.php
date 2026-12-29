@@ -189,8 +189,6 @@ class BalanceControllerTest extends StockTestCase
 
     public function test_wrong_input_receives_a_422(): void
     {
-        // The contract names no 422 for the list.
-        $this->withoutContractCheck();
         $this->getJson(self::URL.'?group_by=x&at=yesterday-ish&location_type=NONE')->assertUnprocessable()->assertJsonValidationErrors(['group_by', 'at', 'location_type']);
     }
 }

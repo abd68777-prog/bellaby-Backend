@@ -68,8 +68,6 @@ class HolidayControllerTest extends TestCase
             ->assertJsonPath('data.0.created_by.id', $this->executive->id);
         $this->getJson(self::URL.'?year=2028')->assertOk()->assertJsonPath('data.*.name', ['b']);
 
-        // The contract names no 422 for the list.
-        $this->withoutContractCheck();
         $this->getJson(self::URL.'?year=abc')->assertUnprocessable();
     }
 
