@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http\Controllers\Agents;
 
 use App\Enums\AuditAction;
+use App\Enums\AuditEntity;
 use App\Enums\BatchStatus;
 use App\Enums\DeliveryStatus;
 use App\Enums\DisputeStatus;
@@ -271,6 +272,13 @@ class DeliveryControllerTest extends DeliveryTestCase
         $this->decide($id, $this->executive, 'REJECTED')->assertOk()
             ->assertJsonPath('data.status', 'UNPAID')
             ->assertJsonPath('data.decision.outcome', 'REJECTED');
+
+        // Under the names the contract gives them.
+        $audit = AuditLog::query()->where('entity_type', AuditEntity::Delivery)->latest('id')->firstOrFail();
+        $this->assertSame('CANCEL', $audit->before['pending_request']['type']);
+        $this->assertNull($audit->before['decision']);
+        $this->assertNull($audit->after['pending_request']);
+        $this->assertSame('REJECTED', $audit->after['decision']['outcome']);
 
         $this->ask($id, 'WRITE_OFF')->assertOk()->assertJsonPath('data.decision', null);
         $this->assertSame(90, $this->inStore($this->serum));

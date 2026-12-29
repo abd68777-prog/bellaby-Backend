@@ -233,7 +233,18 @@ class Delivery extends Model
     {
         // No value: holders of `audit.view`, such as Monitoring, may not see sale
         // prices, and a value over its quantity is one.
-        return $this->only(['customer_id', 'status', 'expected_payment_date', 'collected_at', 'request_type', 'request_reason', 'decision', 'decision_reason']);
+        return [
+            ...$this->only(['customer_id', 'status', 'expected_payment_date', 'collected_at']),
+            'pending_request' => $this->status !== DeliveryStatus::ApprovalPending ? null : [
+                'type' => $this->request_type,
+                'reason' => $this->request_reason,
+            ],
+            'decision' => $this->decision === null ? null : [
+                'type' => $this->request_type,
+                'outcome' => $this->decision,
+                'reason' => $this->decision_reason,
+            ],
+        ];
     }
 
     /**

@@ -131,7 +131,12 @@ class DailyReport extends Model
      */
     public function auditSnapshot(): array
     {
-        return $this->only(['attendance_session_id', 'rating_score', 'rating_comment', 'rated_by', 'rated_at']);
+        return [
+            'session_id' => $this->attendance_session_id,
+            'score' => $this->rating_score,
+            'comment' => $this->rating_comment,
+            ...$this->only(['rated_by', 'rated_at']),
+        ];
     }
 
     /**

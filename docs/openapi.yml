@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.9.0
+  version: 4.10.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,18 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.10.0 (كانون الأول 2026)
+
+
+    - `GET /audit-logs` و`GET /access-logs`: الأحدث أولًا، وأضيف 422 لفلتر غير صالح (ومنه `action` أو `entity_type` غير معروف).
+
+    - `GET /audit-logs/actions`: أضيف 403.
+
+    - `AuditLog`: `user` فارغ لما نفّذه النظام نفسه، و`before` و`after` كائن دائمًا (`{}` إن لا شيء).
+
+    - `GET /access-logs`: `entity_title` صار nullable، ويكون فارغًا لمن لا يملك صلاحية الملف نفسه.
 
 
     ## تغييرات 4.9.0 (كانون الأول 2026)
@@ -9038,7 +9050,7 @@ paths:
     get:
       tags: [System]
       summary: سجل التدقيق (التنفيذي والمراقبة)
-      description: 'الصلاحية: `audit.view`.'
+      description: 'الصلاحية: `audit.view`. الأحدث أولًا. قيم `action` و`entity_type` من `GET /audit-logs/actions`، وغيرها 422.'
       parameters:
       - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/PerPage'}
@@ -9069,6 +9081,7 @@ paths:
                       items: {$ref: '#/components/schemas/AuditLog'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [audit.view]
   /audit-logs/actions:
     get:
@@ -9092,13 +9105,14 @@ paths:
                         type: array
                         items: {$ref: '#/components/schemas/EnumOption'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
       x-permissions: [audit.view]
       description: 'الصلاحية: `audit.view`.'
   /access-logs:
     get:
       tags: [System]
       summary: سجل الاطلاع على السري
-      description: 'الصلاحية: `access_logs.view`.'
+      description: 'الصلاحية: `access_logs.view`. الأحدث أولًا. سطر لكل مرة فُتح فيها ملف.'
       parameters:
       - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/PerPage'}
@@ -9133,9 +9147,10 @@ paths:
                           entity_id: {type: integer}
                           viewed_at: {type: string, format: date-time}
                           id: {type: integer}
-                          entity_title: {type: string}
+                          entity_title: {type: string, nullable: true, description: 'فارغ لمن لا يملك صلاحية الملف نفسه: `investigations.view` أو `disputes.view` أو `legal.view` أو `contracts.manage`'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [access_logs.view]
 components:
   securitySchemes:
@@ -12414,6 +12429,7 @@ components:
           allOf:
           - {$ref: '#/components/schemas/UserRef'}
           nullable: true
+          description: فارغ لما نفّذه النظام نفسه
         on_behalf_of:
           type: object
           allOf:
@@ -12433,7 +12449,7 @@ components:
               type: object
               properties: {}
               additionalProperties: true
-          description: مفاتيح before/after أسماء حقول العقد نفسها
+          description: مفاتيح before/after أسماء حقول العقد نفسها. كائن دائمًا، و`{}` إن لا شيء
         ip: {type: string, nullable: true}
         created_at: {type: string, format: date-time}
     SyncPushRequest:

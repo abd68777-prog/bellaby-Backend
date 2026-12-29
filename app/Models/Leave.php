@@ -166,7 +166,11 @@ class Leave extends Model
     {
         // Without the reason, often a medical or family one: holders of
         // `audit.view` may not read other people's leaves.
-        return $this->only(['user_id', 'approver_id', 'from_date', 'to_date', 'status', 'decision_reason', 'decided_at']);
+        return [
+            ...$this->only(['user_id', 'approver_id', 'status', 'decision_reason', 'decided_at']),
+            'from' => $this->from_date,
+            'to' => $this->to_date,
+        ];
     }
 
     /**

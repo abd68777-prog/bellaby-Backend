@@ -219,7 +219,7 @@ class DailyReportControllerTest extends StockTestCase
             ->assertJsonPath('data.rating.within_24_work_hours', true)
             ->assertJsonPath('data.rating_due_at', null);
 
-        $this->assertSame('80', AuditLog::query()->where('action', AuditAction::DailyReportRate)->sole()->after['rating_score']);
+        $this->assertSame('80', AuditLog::query()->where('action', AuditAction::DailyReportRate)->sole()->after['score']);
         Notification::assertSentTo($this->rep, UserNotification::class, fn (UserNotification $sent): bool => $sent->type === NotificationType::DailyReportRated && $sent->refId === $report->id);
 
         $this->postJson(self::URL."/{$report->id}/rating", ['score' => '20'])

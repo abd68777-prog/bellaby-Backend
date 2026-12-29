@@ -109,6 +109,7 @@ class LeaveControllerTest extends TestCase
         $this->assertSame($id, (int) $audit->entity_id);
         // Monitoring reads the log and may not read other people's leaves.
         $this->assertArrayNotHasKey('reason', $audit->after);
+        $this->assertArrayHasKey('from', $audit->after);
         $this->assertTold($this->manager, NotificationType::LeaveRequested);
 
         $this->signIn($this->manager);

@@ -31,11 +31,14 @@ abstract class PricePeriod extends Model
     }
 
     /**
+     * Without the amount: holders of `audit.view`, such as Monitoring, may not
+     * see sale prices or unit costs.
+     *
      * @return array<string, mixed>
      */
     public function auditSnapshot(): array
     {
-        return ['item_id' => $this->item_id, 'amount' => $this->amount, 'starts_on' => $this->starts_on];
+        return ['item_id' => $this->item_id, 'starts_on' => $this->starts_on];
     }
 
     /**

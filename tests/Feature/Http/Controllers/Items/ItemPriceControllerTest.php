@@ -121,7 +121,7 @@ class ItemPriceControllerTest extends TestCase
         $this->getJson($this->url($sample))->assertOk()->assertJsonPath('data', []);
         $log = AuditLog::query()->sole();
         $this->assertSame(AuditAction::UnitCostCreate, $log->action);
-        $this->assertSame('2.00', $log->after['amount'] ?? null);
+        $this->assertArrayNotHasKey('amount', (array) $log->after);
     }
 
     public function test_a_price_that_has_not_started_is_cancelled_with_a_204(): void
