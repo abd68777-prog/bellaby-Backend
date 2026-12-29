@@ -4,12 +4,14 @@ namespace App\Actions;
 
 use App\Enums\AuditAction;
 use App\Enums\ErrorCode;
+use App\Enums\FlagType;
 use App\Enums\LeaveStatus;
 use App\Enums\NotificationType;
 use App\Enums\SystemRole;
 use App\Exceptions\ApiException;
 use App\Http\Resources\UserRefResource;
 use App\Models\Delegation;
+use App\Models\Flag;
 use App\Models\Leave;
 use App\Models\User;
 use App\Notifications\UserNotification;
@@ -140,6 +142,13 @@ final readonly class SaveLeave
                 'decision_reason' => $data['reason'] ?? null,
                 'on_behalf_of_id' => $onBehalfOf?->id,
             ]), $onBehalfOf);
+
+            // Days already gone by were not missed after all.
+            if ($data['decision'] === 'APPROVED') {
+                Flag::autoClear(Flag::query()
+                    ->where(['type' => FlagType::Attendance, 'subject_user_id' => $leave->user_id])
+                    ->whereBetween('details->work_date', [$leave->from_date, $leave->to_date]));
+            }
 
             $employee = $leave->employee;
 

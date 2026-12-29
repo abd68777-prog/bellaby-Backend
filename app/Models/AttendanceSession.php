@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Enums\CloseSource;
 use App\Enums\DayStatus;
 use App\Enums\FlagRefType;
+use App\Enums\VisitEndSource;
+use App\Support\BusinessCalendar;
 use Carbon\CarbonImmutable;
 use Database\Factories\AttendanceSessionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -77,6 +79,31 @@ class AttendanceSession extends Model
             $this->isFullDay($workdayHours) === true => DayStatus::FullDay,
             default => DayStatus::ShortDay,
         };
+    }
+
+    /**
+     * When a visit last shows the representative at work, or when the day began
+     * if none does. It stays within the day.
+     */
+    public function lastActivityAt(BusinessCalendar $calendar): CarbonImmutable
+    {
+        $latest = $this->visits()->get(['id', 'started_at', 'ended_at', 'end_source'])
+            ->map(fn (Visit $visit): CarbonImmutable => CarbonImmutable::instance(match ($visit->end_source) {
+                // An end the system made up shows nobody at work.
+                VisitEndSource::AutoDevice, VisitEndSource::AutoServer => $visit->started_at,
+                default => $visit->ended_at ?? $visit->started_at,
+            }))
+            ->max() ?? $this->started_at;
+
+        return $latest->min($calendar->endOfDay($this->work_date)->subSecond())->max($this->started_at);
+    }
+
+    /**
+     * @return HasMany<Visit, $this>
+     */
+    public function visits(): HasMany
+    {
+        return $this->hasMany(Visit::class);
     }
 
     /**

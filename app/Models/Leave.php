@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\FlagRefType;
+use App\Enums\FlagStatus;
+use App\Enums\FlagType;
 use App\Enums\LeaveStatus;
 use App\Enums\SystemRole;
 use App\Models\Concerns\Auditable;
@@ -93,6 +96,21 @@ class Leave extends Model
                 $any->orWhereNotIn('leaves.approver_id', $ableToDecide());
             }
         });
+    }
+
+    /**
+     * Adds `absence_flags_to_close`: the missed days that approving would clear.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWithAbsenceFlags(Builder $query): void
+    {
+        $query->addSelect(['absence_flags_to_close' => Flag::query()
+            ->selectRaw('COUNT(*)')
+            ->whereColumn('flags.ref_id', 'leaves.user_id')
+            ->whereColumn('flags.occurrence', '>=', 'leaves.from_date')
+            ->whereColumn('flags.occurrence', '<=', 'leaves.to_date')
+            ->where(['flags.ref_type' => FlagRefType::User, 'flags.type' => FlagType::Attendance, 'flags.status' => FlagStatus::Open])]);
     }
 
     /**

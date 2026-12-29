@@ -8,6 +8,7 @@ use App\Enums\FlagType;
 use Carbon\CarbonImmutable;
 use Database\Factories\FlagFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $subject_user_id Whose record it is.
  * @property FlagRefType $ref_type
  * @property int $ref_id
+ * @property string $occurrence The day of a flag that comes again, Y-m-d; empty for the rest.
  * @property array<string, mixed> $details
  * @property ?CarbonImmutable $due_at
  * @property ?int $closed_by
@@ -30,7 +32,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property User $subject
  * @property ?User $closer
  */
-#[Fillable(['type', 'status', 'subject_user_id', 'ref_type', 'ref_id', 'details', 'due_at', 'closed_by', 'closed_at', 'note'])]
+#[Fillable(['type', 'status', 'subject_user_id', 'ref_type', 'ref_id', 'occurrence', 'details', 'due_at', 'closed_by', 'closed_at', 'note'])]
 class Flag extends Model
 {
     /** @use HasFactory<FlagFactory> */
@@ -43,6 +45,27 @@ class Flag extends Model
 
     /** @var array<string, mixed> */
     protected $attributes = ['status' => 'OPEN'];
+
+    /**
+     * Closes the open ones among these: what raised them is gone.
+     *
+     * @param  Builder<self>  $flags
+     * @return int How many were closed.
+     */
+    public static function autoClear(Builder $flags): int
+    {
+        return $flags->where('status', FlagStatus::Open)->update(['status' => FlagStatus::AutoCleared, 'closed_at' => now(), 'due_at' => null]);
+    }
+
+    /**
+     * Those about one record.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeAbout(Builder $query, FlagRefType $refType, int $refId): void
+    {
+        $query->where(['ref_type' => $refType, 'ref_id' => $refId]);
+    }
 
     /**
      * @return BelongsTo<User, $this>

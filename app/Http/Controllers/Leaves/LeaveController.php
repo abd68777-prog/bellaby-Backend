@@ -19,7 +19,7 @@ class LeaveController extends Controller
 {
     public function index(ListLeavesRequest $request): AnonymousResourceCollection
     {
-        $leaves = $request->applyFilters(Leave::query())->with(Leave::RELATIONS);
+        $leaves = $request->applyFilters(Leave::query())->withAbsenceFlags()->with(Leave::RELATIONS);
 
         return LeaveResource::collection($request->paginate($leaves));
     }

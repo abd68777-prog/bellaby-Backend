@@ -5,6 +5,8 @@ namespace App\Actions\Sync;
 use App\Actions\AttachVisitPhoto;
 use App\Actions\FinishVisit;
 use App\Actions\RaiseFlag;
+use App\Actions\UnflagVisit;
+use App\Enums\CloseSource;
 use App\Enums\FlagRefType;
 use App\Enums\FlagType;
 use App\Enums\InterestLevel;
@@ -19,18 +21,21 @@ use App\Enums\VisitPointReviewState;
 use App\Enums\VisitVerification;
 use App\Models\AttendanceSession;
 use App\Models\Batch;
+use App\Models\Flag;
 use App\Models\Setting;
 use App\Models\StockDiscrepancy;
 use App\Models\Upload;
 use App\Models\Visit;
 use App\Models\VisitPoint;
+use App\Support\BusinessCalendar;
 use App\Support\Geo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
  * A visit: sent while it runs, then again when it ends. The second time
- * finishes it, and nothing changes it after.
+ * finishes it, and nothing changes it after. One the server ended for want of
+ * that second time still takes it, however late.
  */
 final readonly class VisitSync implements SyncHandler
 {
@@ -43,6 +48,8 @@ final readonly class VisitSync implements SyncHandler
         private FinishVisit $finish,
         private RaiseFlag $flags,
         private AttachVisitPhoto $photos,
+        private UnflagVisit $unflag,
+        private BusinessCalendar $calendar,
     ) {}
 
     public function references(array $record): array
@@ -58,8 +65,10 @@ final readonly class VisitSync implements SyncHandler
             SyncRules::refuse('client_uuid');
         }
 
-        // Nothing changes a finished visit: its stock has moved.
-        if ($existing !== null && $existing->ended_at !== null) {
+        $closedByServer = $existing?->end_source === VisitEndSource::AutoServer;
+
+        // Nothing changes a visit the phone finished: its stock has moved.
+        if ($existing !== null && $existing->ended_at !== null && ! $closedByServer) {
             return $this->duplicate($existing);
         }
 
@@ -71,6 +80,7 @@ final readonly class VisitSync implements SyncHandler
 
         $session = AttendanceSession::query()
             ->where(['client_uuid' => $data['session_client_uuid'], 'rep_id' => $context->rep->id])
+            ->lockForUpdate()
             ->first() ?? SyncRules::refuse('session_client_uuid');
         $point = $this->pointOf($data);
         $lines = $this->linesOf($data);
@@ -128,6 +138,17 @@ final readonly class VisitSync implements SyncHandler
         }
 
         $this->check($context, $visit, $point, $general);
+
+        if ($existing !== null) {
+            $this->settle($visit, $closedByServer);
+        }
+
+        // A day the system closed ends at the last thing done in it, however
+        // late the phone says what that was.
+        if ($session->close_source === CloseSource::Auto) {
+            $session->update(['ended_at' => $session->lastActivityAt($this->calendar)]);
+        }
+
         // The upload may have been saved while this was not yet visible to it.
         DB::afterCommit(fn () => $this->photos->handle($context->rep->id, (string) $visit->client_uuid));
 
@@ -250,8 +271,8 @@ final readonly class VisitSync implements SyncHandler
     private function check(SyncContext $context, Visit $visit, VisitPoint $point, array $general): void
     {
         $raised = [];
-        $raise = function (FlagType $type, array $details) use ($context, $visit, &$raised): void {
-            $raised[] = $this->flags->handle($context->rep, $type, FlagRefType::Visit, $visit->id, $details);
+        $raise = function (FlagType $type, array $details) use ($context, $visit, &$raised): Flag {
+            return $raised[] = $this->flags->handle($context->rep, $type, FlagRefType::Visit, $visit->id, $details);
         };
 
         if ($visit->distance_m > $visit->range_m_used) {
@@ -275,14 +296,31 @@ final readonly class VisitSync implements SyncHandler
         }
 
         if ($visit->end_source === VisitEndSource::AutoDevice) {
-            $raise(FlagType::AutoClosed, ['source' => VisitEndSource::AutoDevice->value, 'hours' => (int) $general['visit_auto_close_hours']]);
+            $details = ['source' => VisitEndSource::AutoDevice->value, 'hours' => (int) $general['visit_auto_close_hours']];
+            // The server may have closed it first: the phone's account stands.
+            $raise(FlagType::AutoClosed, $details)->update(['details' => $details]);
         }
 
         $isSuspect = $raised !== [] || $point->review_state === VisitPointReviewState::Rejected;
 
-        if ($isSuspect && $visit->verification_status === VisitVerification::Ok) {
+        if ($isSuspect && $visit->verification_status === VisitVerification::Ok && $visit->decided_at === null) {
             $visit->update(['verification_status' => VisitVerification::Flagged]);
         }
+    }
+
+    /**
+     * Takes back the flags that ending the visit answered.
+     */
+    private function settle(Visit $visit, bool $closedByServer): void
+    {
+        $answered = [
+            // The phone ended it itself after all.
+            ...($closedByServer && $visit->end_source !== VisitEndSource::AutoDevice ? [FlagType::AutoClosed] : []),
+            ...($visit->photo_status !== PhotoStatus::Pending ? [FlagType::PhotoPending] : []),
+        ];
+
+        Flag::autoClear(Flag::query()->about(FlagRefType::Visit, $visit->id)->whereIn('type', $answered));
+        $this->unflag->handle($visit);
     }
 
     private function duplicate(Visit $visit): SyncOutcome

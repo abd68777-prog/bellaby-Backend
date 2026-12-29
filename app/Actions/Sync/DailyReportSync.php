@@ -2,6 +2,7 @@
 
 namespace App\Actions\Sync;
 
+use App\Actions\CloseStaleSession;
 use App\Actions\RaiseFlag;
 use App\Enums\CloseSource;
 use App\Enums\ErrorCode;
@@ -10,14 +11,21 @@ use App\Enums\FlagType;
 use App\Exceptions\ApiException;
 use App\Models\AttendanceSession;
 use App\Models\DailyReport;
+use App\Models\Flag;
+use App\Support\BusinessCalendar;
 
 /**
- * Ending the day and reporting on it are one act. A day the system closed takes
- * its report later, and keeps the time it was closed.
+ * Ending the day and reporting on it are one act, when done that day. A day the
+ * system closed takes its report later: written that same day, it ends the day
+ * after all; written later, the day keeps the time it was closed.
  */
 final readonly class DailyReportSync implements SyncHandler
 {
-    public function __construct(private RaiseFlag $flags) {}
+    public function __construct(
+        private RaiseFlag $flags,
+        private BusinessCalendar $calendar,
+        private CloseStaleSession $close,
+    ) {}
 
     public function references(array $record): array
     {
@@ -67,8 +75,20 @@ final readonly class DailyReportSync implements SyncHandler
             'sync_batch_id' => $context->batch->id,
         ]);
 
-        if ($session->ended_at !== null) {
+        $writtenOn = $this->calendar->dateOf($submittedAt);
+        // The representative ended that day in time, and the phone was offline.
+        $endedInTime = $session->close_source === CloseSource::Auto && $writtenOn === $session->work_date;
+
+        if ($session->ended_at !== null && ! $endedInTime) {
             return SyncOutcome::created($report->id);
+        }
+
+        // Written on a later day, it does not end a day still open: that one is
+        // closed as if the server had got to it first.
+        if ($session->ended_at === null && $writtenOn > $session->work_date) {
+            $this->close->handle($session);
+
+            return SyncOutcome::created($report->id, SyncOutcome::flagsOf(FlagRefType::AttendanceSession, $session->id));
         }
 
         $end = $data['end_location'] ?? null;
@@ -82,6 +102,7 @@ final readonly class DailyReportSync implements SyncHandler
             'end_is_mock' => $end === null ? null : $isMock,
             'close_source' => CloseSource::Manual,
         ]);
+        Flag::autoClear(Flag::query()->about(FlagRefType::AttendanceSession, $session->id)->where('type', FlagType::AutoClosed));
 
         if ($isMock) {
             $this->flags->handle($context->rep, FlagType::MockLocation, FlagRefType::AttendanceSession, $session->id, ['provider' => null]);

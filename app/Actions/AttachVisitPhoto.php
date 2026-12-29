@@ -3,7 +3,6 @@
 namespace App\Actions;
 
 use App\Enums\FlagRefType;
-use App\Enums\FlagStatus;
 use App\Enums\FlagType;
 use App\Enums\PhotoStatus;
 use App\Enums\UploadPurpose;
@@ -15,8 +14,10 @@ use App\Models\Visit;
  * Joins a visit and its photo, which reach the server on their own and in any
  * order. Both sides call it once theirs is saved.
  */
-final class AttachVisitPhoto
+final readonly class AttachVisitPhoto
 {
+    public function __construct(private UnflagVisit $unflag) {}
+
     public function handle(int $repId, string $visitClientUuid): void
     {
         $uploaded = Upload::query()
@@ -35,8 +36,8 @@ final class AttachVisitPhoto
 
         $visit->update(['photo_status' => PhotoStatus::Uploaded]);
 
-        Flag::query()
-            ->where(['ref_type' => FlagRefType::Visit, 'ref_id' => $visit->id, 'type' => FlagType::PhotoPending, 'status' => FlagStatus::Open])
-            ->update(['status' => FlagStatus::AutoCleared, 'closed_at' => now(), 'due_at' => null]);
+        if (Flag::autoClear(Flag::query()->about(FlagRefType::Visit, $visit->id)->where('type', FlagType::PhotoPending)) > 0) {
+            $this->unflag->handle($visit);
+        }
     }
 }

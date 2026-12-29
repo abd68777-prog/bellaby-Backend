@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\LeaveStatus;
 use App\Models\Leave;
 use App\Support\BusinessCalendar;
 use Carbon\CarbonImmutable;
@@ -35,8 +36,10 @@ class LeaveResource extends JsonResource
             'created_at' => $this->created_at->toIso8601ZuluString(),
             'calendar_days' => (int) CarbonImmutable::parse($this->from_date)->diffInDays(CarbonImmutable::parse($this->to_date)) + 1,
             'working_days' => app(BusinessCalendar::class)->workDaysBetween($this->from_date, $this->to_date),
-            // Attendance flags have no table yet (BE-39).
-            'absence_flags_to_close' => null,
+            // Counted only where an approver reads it: `Leave::withAbsenceFlags()`.
+            'absence_flags_to_close' => $this->status === LeaveStatus::Pending && $this->resource->hasAttribute('absence_flags_to_close')
+                ? (int) $this->resource->getAttribute('absence_flags_to_close')
+                : null,
         ];
     }
 }

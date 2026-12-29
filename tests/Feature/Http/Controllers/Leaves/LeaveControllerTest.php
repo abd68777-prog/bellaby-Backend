@@ -3,6 +3,9 @@
 namespace Tests\Feature\Http\Controllers\Leaves;
 
 use App\Enums\AuditAction;
+use App\Enums\FlagRefType;
+use App\Enums\FlagStatus;
+use App\Enums\FlagType;
 use App\Enums\LeaveStatus;
 use App\Enums\NotificationType;
 use App\Enums\PendingDecisionKind;
@@ -11,6 +14,7 @@ use App\Enums\UserType;
 use App\Models\Agent;
 use App\Models\AuditLog;
 use App\Models\Delegation;
+use App\Models\Flag;
 use App\Models\Holiday;
 use App\Models\Leave;
 use App\Models\Role;
@@ -430,6 +434,48 @@ class LeaveControllerTest extends TestCase
             ->assertJsonPath('data.outcome.0.goes_to', 'تبقى بانتظار القرار');
         $this->getJson("/api/v1/users/{$this->manager->id}/deactivation-preview")->assertOk()
             ->assertJsonPath('data.outcome', [['what' => 'إجازات بانتظار قراره: 1', 'goes_to' => 'يقررها المدير التنفيذي']]);
+    }
+
+    public function test_approving_past_days_clears_the_attendance_flags_of_those_days(): void
+    {
+        $leave = $this->leave(['from_date' => '2027-03-07', 'to_date' => '2027-03-08', 'reason' => 'مرض']);
+        $first = $this->missed($this->employee, '2027-03-07');
+        $second = $this->missed($this->employee, '2027-03-08');
+        $after = $this->missed($this->employee, '2027-03-09');
+        $another = $this->missed($this->manager, '2027-03-07');
+        $short = Flag::factory()->create(['type' => FlagType::Attendance, 'subject_user_id' => $this->employee->id, 'ref_type' => FlagRefType::AttendanceSession, 'details' => ['work_date' => '2027-03-08']]);
+        $this->signIn($this->manager);
+
+        $this->getJson(self::URL.'?scope=to_decide')->assertOk()->assertJsonPath('data.0.absence_flags_to_close', 2);
+        $this->postJson(self::URL."/{$leave->id}/decision", ['decision' => 'APPROVED'])->assertOk()->assertJsonPath('data.absence_flags_to_close', null);
+
+        $this->assertSame(
+            [FlagStatus::AutoCleared, FlagStatus::AutoCleared, FlagStatus::AutoCleared, FlagStatus::Open, FlagStatus::Open],
+            [$first->refresh()->status, $second->refresh()->status, $short->refresh()->status, $after->refresh()->status, $another->refresh()->status],
+        );
+    }
+
+    public function test_a_refused_leave_clears_no_flag(): void
+    {
+        $leave = $this->leave(['from_date' => '2027-03-07', 'to_date' => '2027-03-08', 'reason' => 'مرض']);
+        $flag = $this->missed($this->employee, '2027-03-07');
+        $this->signIn($this->manager);
+
+        $this->postJson(self::URL."/{$leave->id}/decision", ['decision' => 'REJECTED', 'reason' => 'ضغط عمل'])->assertOk();
+
+        $this->assertSame(FlagStatus::Open, $flag->refresh()->status);
+    }
+
+    private function missed(User $user, string $date): Flag
+    {
+        return Flag::factory()->create([
+            'type' => FlagType::Attendance,
+            'subject_user_id' => $user->id,
+            'ref_type' => FlagRefType::User,
+            'ref_id' => $user->id,
+            'occurrence' => $date,
+            'details' => ['work_date' => $date, 'kind' => 'ABSENT'],
+        ]);
     }
 
     /**

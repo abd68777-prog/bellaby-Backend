@@ -6,6 +6,7 @@ use App\Actions\RaiseFlag;
 use App\Enums\FlagRefType;
 use App\Enums\FlagType;
 use App\Models\AttendanceSession;
+use App\Models\Flag;
 use App\Support\BusinessCalendar;
 
 /**
@@ -55,6 +56,11 @@ final readonly class AttendanceStartSync implements SyncHandler
             'start_is_mock' => $isMock,
             'is_holiday' => $this->calendar->isDayOff($workDate),
         ]);
+
+        // The day was flagged as missed while the phone had yet to send it.
+        Flag::autoClear(Flag::query()
+            ->about(FlagRefType::User, $context->rep->id)
+            ->where(['type' => FlagType::Attendance, 'occurrence' => $workDate]));
 
         if ($isMock) {
             $this->flags->handle($context->rep, FlagType::MockLocation, FlagRefType::AttendanceSession, $session->id, ['provider' => null]);

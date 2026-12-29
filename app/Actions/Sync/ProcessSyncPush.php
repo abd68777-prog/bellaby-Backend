@@ -16,6 +16,7 @@ use App\Models\SyncBatch;
 use App\Models\User;
 use App\Support\AppRelease;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Cache;
@@ -54,13 +55,22 @@ final readonly class ProcessSyncPush
     {
         try {
             // A retry of the phone may arrive while the first try still runs.
-            return Cache::lock("sync-push:{$rep->id}", self::LOCK_SECONDS)->block(
+            return self::lockOf($rep)->block(
                 self::WAIT_SECONDS,
                 fn (): array => $this->take($rep, $device, $appVersion, $deviceTimeMs, $records),
             );
         } catch (LockTimeoutException) {
             throw new ApiException(ErrorCode::TooManyRequests, headers: ['Retry-After' => self::WAIT_SECONDS]);
         }
+    }
+
+    /**
+     * Held while the representative's records are taken. A check that reads them
+     * takes it too, so as not to judge a day that is half received.
+     */
+    public static function lockOf(User $rep): Lock
+    {
+        return Cache::lock("sync-push:{$rep->id}", self::LOCK_SECONDS);
     }
 
     /**

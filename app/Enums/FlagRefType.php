@@ -12,4 +12,6 @@ enum FlagRefType: string
     case VisitPoint = 'visit_point';
     case StockDiscrepancy = 'stock_discrepancy';
     case SyncBatch = 'sync_batch';
+    // The person themselves: a day they never began has no record.
+    case User = 'user';
 }

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.4.0
+  version: 4.5.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,16 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.5.0 (كانون الأول 2026)
+
+
+    - المهام المجدولة: الزيارة التي لم يصل إنهاؤها خلال 24 ساعة تُغلق `AUTO_SERVER` بلا حركة مخزون؛ وإن وصل إنهاء الجهاز بعدها حلّ محل إغلاق الخادم (`UPDATED`) وعندها يتحرك المخزون.
+
+    - الدوام المفتوح بعد منتصف الليل يُغلق `AUTO` عند آخر نشاط فيه. تقرير كُتب في يوم الدوام نفسه ووصل متأخرًا يعيده `MANUAL` بوقته. أما تقرير كُتب في يوم لاحق فلا ينهي دوامًا ما زال مفتوحًا: يُغلق `AUTO` عند آخر نشاط.
+
+    - `Flag.ref_type`: أضيف `user` (و`ref_id` معرّف المندوب) لعلامة الغياب، إذ لا جلسة تشير إليها.
 
 
     ## تغييرات 4.4.0 (كانون الأول 2026)
@@ -10872,7 +10882,8 @@ components:
         subject_user: {$ref: '#/components/schemas/UserRef'}
         ref_type:
           type: string
-          enum: [visit, attendance_session, visit_point, stock_discrepancy, sync_batch]
+          enum: [visit, attendance_session, visit_point, stock_discrepancy, sync_batch, user]
+          description: 'user: علامة على الشخص نفسه (الغياب)، و`ref_id` معرّفه'
         ref_id: {type: integer}
         details:
           type: object
@@ -12446,7 +12457,7 @@ components:
                 nullable: true
                 description: مع ended_at؛ AUTO_DEVICE وAUTO_SERVER ترفعان علامة AUTO_CLOSED
             required: [client_uuid, session_client_uuid, started_at, start_location, met, purpose_id]
-            description: تُرسل الزيارة الجارية أيضًا (ended_at فارغ) ثم تُرسل ثانية بالإنهاء بنفس client_uuid
+            description: تُرسل الزيارة الجارية أيضًا (ended_at فارغ) ثم تُرسل ثانية بالإنهاء بنفس client_uuid، ولو كان الخادم قد أغلقها (AUTO_SERVER)
         withdraw_handovers:
           type: array
           items:
@@ -12486,7 +12497,7 @@ components:
                 description: 'اختياري: يلتقطه التطبيق صامتًا عند التأكيد إن أمكن. غيابه (إذن مرفوض، تعذّر الموقع، جلسة مغلقة آليًا) لا يمنع التقرير'
             required: [client_uuid, session_client_uuid, top_result, top_problem, next_day_plan, submitted_at_device]
             description: «إنهاء الدوام وإرسال التقرير» عملية واحدة. ويُقبل تقرير لجلسة سابقة أغلقها النظام (close_source = AUTO) بلا موقع إنهاء، و`submitted_at_device`
-              قد يكون من يوم لاحق؛ يُحسب `on_time = false` له. لا يغيّر تقرير الجلسة المغلقة وقت إغلاقها.
+              قد يكون من يوم لاحق؛ يُحسب `on_time = false` له. لا يغيّر تقرير الجلسة المغلقة وقت إغلاقها، إلا تقريرًا `submitted_at_device` في يوم الدوام نفسه لجلسة أغلقها النظام، فإنه ينهيها بوقته وتصير `MANUAL`. وجلسة ما زالت مفتوحة يصلها تقرير من يوم لاحق تُغلق `AUTO` عند آخر نشاط.
         market_intel:
           type: array
           items:

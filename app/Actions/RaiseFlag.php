@@ -22,16 +22,17 @@ final readonly class RaiseFlag
 
     /**
      * A record carries one flag of a type: raised again, it is the same one.
+     * What may happen to a record again and again is told apart by its occurrence.
      *
      * @param  User  $subject  Whose record it is.
      * @param  array<string, mixed>  $details  The keys the contract names for the type.
      */
-    public function handle(User $subject, FlagType $type, FlagRefType $refType, int $refId, array $details): Flag
+    public function handle(User $subject, FlagType $type, FlagRefType $refType, int $refId, array $details, string $occurrence = ''): Flag
     {
         $hours = (int) Setting::valuesOf(SettingGroup::General)['flag_handling_work_hours'];
 
         $flag = Flag::query()->firstOrCreate(
-            ['ref_type' => $refType, 'ref_id' => $refId, 'type' => $type],
+            ['ref_type' => $refType, 'ref_id' => $refId, 'type' => $type, 'occurrence' => $occurrence],
             ['subject_user_id' => $subject->id, 'details' => $details, 'due_at' => $this->calendar->addWorkHours(now(), $hours)],
         );
 

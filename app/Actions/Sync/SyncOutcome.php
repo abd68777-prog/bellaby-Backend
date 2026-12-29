@@ -4,6 +4,7 @@ namespace App\Actions\Sync;
 
 use App\Enums\ErrorCode;
 use App\Enums\FlagRefType;
+use App\Enums\FlagStatus;
 use App\Enums\FlagType;
 use App\Enums\SyncStatus;
 use App\Models\Flag;
@@ -58,13 +59,13 @@ final readonly class SyncOutcome
     }
 
     /**
-     * The types of the flags a record carries.
+     * The types of the flags a record carries, but for those whose cause is gone.
      *
      * @return list<FlagType>
      */
     public static function flagsOf(FlagRefType $refType, int $refId): array
     {
-        return array_values(Flag::query()->where(['ref_type' => $refType, 'ref_id' => $refId])->orderBy('id')->get()
+        return array_values(Flag::query()->about($refType, $refId)->where('status', '!=', FlagStatus::AutoCleared)->orderBy('id')->get()
             ->map(fn (Flag $flag): FlagType => $flag->type)->all());
     }
 }
