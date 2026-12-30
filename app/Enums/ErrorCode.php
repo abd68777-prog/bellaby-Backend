@@ -82,6 +82,7 @@ enum ErrorCode: string
     case AlreadyExpired = 'already_expired';
     case SubmissionEmpty = 'submission_empty';
     case RevisionPending = 'revision_pending';
+    case LinkedTasksOpen = 'linked_tasks_open';
     case LeaveOverlap = 'leave_overlap';
     case MonthInFuture = 'month_in_future';
     case TransferCancelled = 'transfer_cancelled';
@@ -142,7 +143,8 @@ enum ErrorCode: string
             self::AlreadyHandled,
             self::AlreadyLifted,
             self::AlreadyExpired,
-            self::RevisionPending => 409,
+            self::RevisionPending,
+            self::LinkedTasksOpen => 409,
             self::BatchTooLarge,
             self::FileTooLarge => 413,
             self::AppUpdateRequired => 426,

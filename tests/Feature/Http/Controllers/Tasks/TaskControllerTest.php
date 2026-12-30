@@ -145,7 +145,7 @@ class TaskControllerTest extends TaskTestCase
             'no date' => [['due_at' => null], 'due_at'],
             'no real date' => [['due_at' => 'soonish'], 'due_at'],
             'a time gone by' => [['due_at' => '2027-03-10T08:59:59Z'], 'due_at'],
-            'a department request, which has no table yet' => [['department_request_id' => 1], 'department_request_id'],
+            'no such department request' => [['department_request_id' => 1], 'department_request_id'],
             'eleven files' => [['attachments' => array_fill(0, 11, 'x')], 'attachments'],
         ];
     }

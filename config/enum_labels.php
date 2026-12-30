@@ -124,6 +124,7 @@ return [
         'already_expired' => 'الوثيقة منتهية فعلًا',
         'submission_empty' => 'تسليم مهمة بلا ملاحظة ولا مرفق',
         'revision_pending' => 'يوجد تعديل خطة معلّق',
+        'linked_tasks_open' => 'مهام مربوطة بالطلب لم تنته',
         'leave_overlap' => 'تداخل مع إجازة معلّقة أو معتمدة',
         'month_in_future' => 'تقرير أو لوحة أو خصم أو نقاط لشهر لم يبدأ',
         'transfer_cancelled' => 'تأكيد استلام لصرف ملغى (REJECTED)',

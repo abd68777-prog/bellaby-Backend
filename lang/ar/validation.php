@@ -161,10 +161,12 @@ return [
     'report_target_met' => 'هذا الهدف ليس بين الإخفاقات. حدّث الصفحة.',
     'report_need_sent' => 'أُرسل هذا الطلب إلى القسم، فلا يتغيّر. أضف سطرًا جديدًا.',
     'report_targets_needed' => 'اكتب هدفًا واحدًا على الأقل للشهر القادم.',
+    'department_request_in_progress' => 'لا تُربط المهمة إلا بطلب قيد التنفيذ. اقبل الطلب أولًا.',
     'month_winner_reason' => 'اكتب السبب عند اختيار غير المرشَّح.',
     'sample_request_rep' => 'المستلم ليس المندوب صاحب طلب العينات.',
 
     'attributes' => [
+        'reply' => 'الرد',
         'declaration_confirmed' => 'الإقرار',
         'is_complete' => 'اكتمال التقرير',
         'needs_verification' => 'الحاجة إلى التحقق',

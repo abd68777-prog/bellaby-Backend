@@ -38,6 +38,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?CarbonImmutable $overdue_settled_at When a decision left it open. It waits for another once this is empty again.
  * @property ?int $resolution_id
  * @property ?int $department_request_id
+ * @property ?DepartmentRequest $departmentRequest
  * @property ?int $periodic_report_id
  * @property CarbonImmutable $created_at
  * @property User $assigner
@@ -76,7 +77,7 @@ class Task extends Model
      * What `App\Http\Resources\TaskResource` reads.
      */
     public const array RELATIONS = [
-        'assigner', 'assignee', 'attachments', 'submissions.attachments', 'submissions.decider',
+        'assigner', 'assignee', 'departmentRequest', 'attachments', 'submissions.attachments', 'submissions.decider',
         'resolution.decider', 'resolution.onBehalfOf', 'resolution.deduction', 'reassignments.from', 'reassignments.to', 'reassignments.reassigner',
     ];
 
@@ -186,6 +187,16 @@ class Task extends Model
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assignee_id');
+    }
+
+    /**
+     * What another department asked, that it was given for.
+     *
+     * @return BelongsTo<DepartmentRequest, $this>
+     */
+    public function departmentRequest(): BelongsTo
+    {
+        return $this->belongsTo(DepartmentRequest::class);
     }
 
     /**
