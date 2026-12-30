@@ -32,7 +32,7 @@ class DeductionResource extends JsonResource
             'reason' => $this->reason,
             'task_id' => $this->task_id,
             // The file is confidential, even from the employee and Accounting.
-            'investigation_id' => $this->investigation_id !== null && self::mayKnowOfInvestigations($viewer) ? $this->investigation_id : null,
+            'investigation_id' => $this->investigation_id !== null && $this->user_id !== $viewer->id && self::mayKnowOfInvestigations($viewer) ? $this->investigation_id : null,
             'reverses_id' => $this->reverses_id,
             'reversed_by_id' => $this->reversal?->id,
             'created_by' => new UserRefResource($this->creator),
