@@ -7,7 +7,7 @@ use App\Enums\BatchStatus;
 use App\Enums\DeliveryDecision;
 use App\Enums\DeliveryRequestType;
 use App\Enums\DeliveryStatus;
-use App\Enums\DisputeStatus;
+use App\Enums\DisputeSource;
 use App\Enums\ErrorCode;
 use App\Enums\NotificationType;
 use App\Enums\StockMovementKind;
@@ -39,7 +39,7 @@ final readonly class SaveDelivery
 {
     private const string APPROVE = 'deliveries.approve';
 
-    public function __construct(private StockLedger $ledger, private BusinessCalendar $calendar) {}
+    public function __construct(private StockLedger $ledger, private BusinessCalendar $calendar, private HandleDispute $disputes) {}
 
     /**
      * The units leave the agent's stock, at the prices of today.
@@ -231,27 +231,10 @@ final readonly class SaveDelivery
      */
     public function refer(User $user, Delivery $delivery, ?string $note): Dispute
     {
-        return DB::transaction(function () use ($user, $delivery, $note): Dispute {
-            $delivery = Delivery::query()->lockForUpdate()->with('customer')->findOrFail($delivery->id);
+        $title = "دين متعثر: {$delivery->customer->name} — {$delivery->reference()}";
 
-            if (Dispute::query()->where('delivery_id', $delivery->id)->whereNotIn('status', DisputeStatus::closed())->exists()) {
-                throw new ApiException(ErrorCode::AlreadyReferred);
-            }
-
-            // The contract's `Error` here carries no current status.
-            if ($delivery->status !== DeliveryStatus::Unpaid) {
-                throw new ApiException(ErrorCode::InvalidStatus);
-            }
-
-            $dispute = Dispute::query()->create([
-                'title' => "دين متعثر: {$delivery->customer->name} — {$delivery->reference()}",
-                'delivery_id' => $delivery->id,
-                'customer_id' => $delivery->customer_id,
-                'status' => DisputeStatus::Stage1,
-                'description' => $note,
-                'opened_by' => $user->id,
-                'created_at' => now(),
-            ]);
+        return DB::transaction(function () use ($user, $delivery, $title, $note): Dispute {
+            $dispute = $this->disputes->open($user, ['title' => $title, 'description' => $note, 'delivery_id' => $delivery->id], DisputeSource::Referral);
             $delivery->recordAudit(AuditAction::DeliveryReferDispute, after: ['dispute_id' => $dispute->id]);
 
             $legal = User::role(SystemRole::Legal->value)->whereNull('deactivated_at')->get();

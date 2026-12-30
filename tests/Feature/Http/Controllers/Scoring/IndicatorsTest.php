@@ -4,6 +4,9 @@ namespace Tests\Feature\Http\Controllers\Scoring;
 
 use App\Enums\CloseSource;
 use App\Enums\DeliveryStatus;
+use App\Enums\Department;
+use App\Enums\DeptRequestStatus;
+use App\Enums\DisputeStatus;
 use App\Enums\FlagStatus;
 use App\Enums\LeaveStatus;
 use App\Enums\RatingScale;
@@ -23,7 +26,9 @@ use App\Models\DailyReport;
 use App\Models\DamageReport;
 use App\Models\DamageReportLine;
 use App\Models\Delivery;
+use App\Models\DepartmentRequest;
 use App\Models\DeviceChangeRequest;
+use App\Models\Dispute;
 use App\Models\Flag;
 use App\Models\Governorate;
 use App\Models\Leave;
@@ -307,6 +312,64 @@ class IndicatorsTest extends ScoringTestCase
         ManualRating::factory()->create(['user_id' => $it->id, 'month' => self::MONTH, 'score' => RatingScale::Good]);
 
         $this->assertIndicators(['device_requests' => [33.33, 10], 'security_events' => [50, 10], 'manual_rating' => [60, 12]], $it);
+    }
+
+    public function test_legals_answers(): void
+    {
+        $head = $this->person(SystemRole::Legal, 'رنا', ['department' => Department::Legal, 'is_department_head' => true]);
+        $employee = $this->person(SystemRole::Legal, 'ليلى', ['department' => Department::Legal]);
+        $this->tasks($head, onTime: 1, due: 2);
+        $this->tasks($employee, onTime: 1, due: 2);
+        $request = fn (?string $dueDate, ?string $completedAt, DeptRequestStatus $status = DeptRequestStatus::Done, Department $to = Department::Legal) => DepartmentRequest::factory()->create([
+            'to_department' => $to, 'due_date' => $dueDate, 'completed_at' => $completedAt, 'status' => $status,
+        ]);
+        // The last moment of its day in Damascus, and the one after it.
+        $request('2027-02-10', '2027-02-10 20:59:59');
+        $request('2027-02-10', '2027-02-10 21:00:00');
+        $request('2027-02-28', null, DeptRequestStatus::Open);
+        // Of another month, without a day, refused, and another department's.
+        $request('2027-03-01', '2027-02-20 09:00:00');
+        $request('2027-01-31', null, DeptRequestStatus::Open);
+        $request(null, '2027-02-20 09:00:00');
+        $request('2027-02-10', null, DeptRequestStatus::Rejected);
+        $request('2027-02-10', '2027-02-10 09:00:00', DeptRequestStatus::Done, Department::It);
+
+        $this->assertSame(40.0, (float) $this->rawValue('response_speed', $head));
+        $this->assertSame(50.0, (float) $this->rawValue('response_speed', $employee));
+    }
+
+    public function test_legals_disputes(): void
+    {
+        $legal = $this->person(SystemRole::Legal, 'رنا');
+        $dispute = fn (string $createdAt, array $state = []) => Dispute::factory()->create(['created_at' => $createdAt, ...$state]);
+        $waited = fn (string $recommendedAt, ?string $decidedAt): array => ['recommended_at' => $recommendedAt, 'decided_at' => $decidedAt, 'status' => DisputeStatus::Stage7];
+
+        // Closed in the month: an old one, and one opened in it.
+        $dispute('2026-12-01 09:00:00', ['closed_at' => '2027-02-05 09:00:00']);
+        $dispute('2027-02-03 09:00:00', ['closed_at' => '2027-02-20 09:00:00', ...$waited('2027-02-10 09:00:00', '2027-02-11 09:00:00')]);
+        // Still open at its end: one closed later, one decided in time, and one recommended later.
+        $dispute('2027-01-20 09:00:00', ['closed_at' => '2027-03-02 09:00:00']);
+        $dispute('2027-02-03 09:00:00', $waited('2027-02-10 09:00:00', '2027-02-28 09:00:00'));
+        $dispute('2027-02-03 09:00:00', $waited('2027-03-02 09:00:00', null));
+        // Not counted: over before it, opened after it, and waiting for the executive at its end.
+        $dispute('2027-01-01 09:00:00', ['closed_at' => '2027-01-31 09:00:00']);
+        $dispute('2027-03-01 09:00:00');
+        $dispute('2027-02-03 09:00:00', $waited('2027-02-10 09:00:00', null));
+        $dispute('2027-02-03 09:00:00', $waited('2027-02-10 09:00:00', '2027-03-01 09:00:00'));
+
+        $this->assertSame(40.0, (float) $this->rawValue('dispute_handling', $legal));
+        // In December the old one was the only one, and nothing was closed.
+        $this->assertSame(0.0, (float) $this->rawValue('dispute_handling', $this->person(SystemRole::Legal, 'هدى', ['created_at' => '2026-11-01 09:00:00']), '2026-12'));
+    }
+
+    public function test_a_month_without_disputes_or_requests_is_not_measured(): void
+    {
+        $this->assertIndicators(['response_speed' => null, 'dispute_handling' => null], $this->person(SystemRole::Legal, 'رنا'));
+    }
+
+    private function rawValue(string $kpi, User $user, string $month = self::MONTH): int|float|null
+    {
+        return array_column($this->score($user, $month)['kpis'], 'raw_value', 'key')[$kpi];
     }
 
     /**

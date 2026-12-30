@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.21.0
+  version: 4.22.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,22 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.22.0 (كانون الأول 2026)
+
+
+    - مسارات `/disputes` عاملة، والملف المرفوعة توصيته في «بانتظار قراري» (I21).
+
+    - `POST /disputes`: لمن يملك `disputes.manage` أو `disputes.decide`. وأضيف 409 (`already_referred` أو `invalid_status`)، و422 لعميل غير عميل التسليم.
+
+    - `complete-stage` يأخذ `stage` إلزاميًا، وهو رقم المرحلة التي يكملها المستخدم. إن لم تكن الحالية 409 يحمل الحالة ومن غيّرها. و`risk.level` إلزامي في المرحلة 4، و`risk` في غيرها 422.
+
+    - `decision`: `text` مع APPROVED_RECOMMENDATION 422. والقرار لا يغيّر حالة التسليم.
+
+    - قائمة النزاعات: `sort` بـ `created_at`، و422 لمرشّح غير صحيح. وحدود أطوال النصوص مبيّنة في كل طلب.
+
+    - تعريف مؤشري القانوني `response_speed` و`dispute_handling` في `KpiWeightSet`.
 
 
     ## تغييرات 4.21.0 (كانون الأول 2026)
@@ -8455,7 +8471,7 @@ paths:
     get:
       tags: [Legal]
       summary: النزاعات (سرية)
-      description: 'الصلاحية: `disputes.view`. فتح القائمة لا يُسجَّل؛ فتح الملف يُسجَّل.'
+      description: 'الصلاحية: `disputes.view`. فتح القائمة لا يُسجَّل؛ فتح الملف يُسجَّل. البحث `q` في العنوان واسم العميل. الترتيب بـ `created_at`، والافتراضي `-created_at`.'
       parameters:
       - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/PerPage'}
@@ -8474,6 +8490,7 @@ paths:
       - name: delivery_id
         in: query
         schema: {type: integer}
+      - {$ref: '#/components/parameters/Sort'}
       responses:
         '200':
           description: OK
@@ -8489,12 +8506,13 @@ paths:
                       items: {$ref: '#/components/schemas/Dispute'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [disputes.view]
     post:
       tags: [Legal]
       summary: فتح ملف مباشرة (القانوني أو التنفيذي)
-      description: 'الصلاحية: `disputes.manage`. التسليم يجب أن يكون UNPAID بلا نزاع مفتوح (409 `already_referred`). العميل يُؤخذ من التسليم، أو `customer_id`
-        بلا تسليم. المحال من M07 لا يُنشأ هنا: يُفتح الملف المنشأ بالإحالة (I20 بالمرحلة 1).'
+      description: 'الصلاحية: `disputes.manage` أو `disputes.decide`. التسليم يجب أن يكون UNPAID (409 `invalid_status`) بلا نزاع مفتوح (409 `already_referred`). العميل يُؤخذ من التسليم، أو `customer_id`
+        بلا تسليم وهو اختياري. `customer_id` غير عميل التسليم 422. المحال من M07 لا يُنشأ هنا: يُفتح الملف المنشأ بالإحالة (I20 بالمرحلة 1).'
       requestBody:
         required: true
         content:
@@ -8502,10 +8520,10 @@ paths:
             schema:
               type: object
               properties:
-                title: {type: string}
+                title: {type: string, maxLength: 200}
                 delivery_id: {type: integer, nullable: true}
-                description: {type: string}
-                customer_id: {type: integer, description: لنزاع على عميل بلا تسليم}
+                description: {type: string, maxLength: 5000, nullable: true}
+                customer_id: {type: integer, nullable: true, description: لنزاع على عميل بلا تسليم}
               required: [title]
       responses:
         '201':
@@ -8518,8 +8536,13 @@ paths:
                   data: {$ref: '#/components/schemas/Dispute'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: already_referred, invalid_status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
         '422': {$ref: '#/components/responses/ValidationError'}
-      x-permissions: [disputes.manage]
+      x-permissions: [disputes.manage, disputes.decide]
   /disputes/{id}:
     get:
       tags: [Legal]
@@ -8544,7 +8567,7 @@ paths:
     post:
       tags: [Legal]
       summary: إكمال المرحلة (1–5)
-      description: 'الصلاحية: `disputes.manage`.'
+      description: 'الصلاحية: `disputes.manage`. المرحلة 6 تُكمل بـ recommendation، و7 بـ execute. لا قفز ولا تعديل لمرحلة مكتملة: `stage` غير الحالية 409 `invalid_status`. المرفقات معرّفات رفع بغرض dispute_attachment، والملف المرفوع لمرحلة واحدة. ملخص المرحلة 5 هو `solutions`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -8554,19 +8577,28 @@ paths:
             schema:
               type: object
               properties:
-                summary: {type: string}
+                stage: {type: integer, minimum: 1, maximum: 5, description: رقم المرحلة التي تُكمَل}
+                summary: {type: string, maxLength: 5000}
                 attachments:
                   type: array
+                  nullable: true
+                  maxItems: 10
                   items: {type: string, format: uuid}
                 risk:
                   type: object
+                  nullable: true
                   properties:
                     level:
                       type: string
                       enum: [LOW, MEDIUM, HIGH]
-                    value: {$ref: '#/components/schemas/Money'}
-                  description: في المرحلة 4
-              required: [summary]
+                    value:
+                      type: string
+                      allOf:
+                      - {$ref: '#/components/schemas/Money'}
+                      nullable: true
+                  required: [level]
+                  description: إلزامي في المرحلة 4، وفي غيرها 422. القيمة اختيارية
+              required: [stage, summary]
       responses:
         '200':
           description: OK
@@ -8584,13 +8616,13 @@ paths:
           description: الحالة الحالية لا تسمح بهذا الإجراء (invalid_status)
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Error'}
+              schema: {$ref: '#/components/schemas/ConflictStatus'}
       x-permissions: [disputes.manage]
   /disputes/{id}/recommendation:
     post:
       tags: [Legal]
       summary: رفع التوصية (المرحلة 6)
-      description: 'الصلاحية: `disputes.manage`.'
+      description: 'الصلاحية: `disputes.manage`. تُكمل المرحلة 6، ويصل المدير التنفيذي `dispute_awaiting_decision` برقم الملف وحده.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -8600,7 +8632,7 @@ paths:
             schema:
               type: object
               properties:
-                recommendation: {type: string}
+                recommendation: {type: string, maxLength: 5000}
               required: [recommendation]
       responses:
         '200':
@@ -8625,7 +8657,7 @@ paths:
     post:
       tags: [Legal]
       summary: قرار المدير التنفيذي (→ STAGE_7، لا تفويض)
-      description: 'الصلاحية: `disputes.decide`. OTHER_SOLUTION يلزمه `text` و`reason`؛ APPROVED_RECOMMENDATION بلا text (تُنسخ التوصية). يظهر في «بانتظار
+      description: 'الصلاحية: `disputes.decide`. OTHER_SOLUTION يلزمه `text` و`reason`؛ APPROVED_RECOMMENDATION بلا text (تُنسخ التوصية)، و`text` معه 422. القرار لا يغيّر حالة التسليم. يظهر في «بانتظار
         قراري» بنوع DISPUTE، ولا يظهر للمفوَّض.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
@@ -8639,8 +8671,8 @@ paths:
                 type:
                   type: string
                   enum: [APPROVED_RECOMMENDATION, OTHER_SOLUTION]
-                text: {type: string}
-                reason: {type: string}
+                text: {type: string, maxLength: 5000, nullable: true}
+                reason: {type: string, maxLength: 1000, nullable: true}
               required: [type]
       responses:
         '200':
@@ -8665,7 +8697,7 @@ paths:
     post:
       tags: [Legal]
       summary: تنفيذ القرار (→ CLOSED)
-      description: 'الصلاحية: `disputes.manage`.'
+      description: 'الصلاحية: `disputes.manage`. يُكمل المرحلة 7 بملخصها.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -8675,7 +8707,7 @@ paths:
             schema:
               type: object
               properties:
-                summary: {type: string}
+                summary: {type: string, maxLength: 5000}
               required: [summary]
       responses:
         '200':
@@ -8700,7 +8732,7 @@ paths:
     post:
       tags: [Legal]
       summary: زال السبب (المراحل 1–6)
-      description: 'الصلاحية: `disputes.manage`. بعد القرار (المرحلة 7) لا إغلاق إلا بالتنفيذ.'
+      description: 'الصلاحية: `disputes.manage`. لا إغلاق أثناء انتظار القرار، وبعده (المرحلة 7) لا إغلاق إلا بالتنفيذ. انتهاء الدين لا يغلق الملف تلقائيًا.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -10327,6 +10359,10 @@ components:
         - `monitoring`: flag_handling_speed, flag_closing_rate, fewer_repeated_errors, manual_rating, reports_on_time
         - `legal`: document_renewal, response_speed, dispute_handling, manual_rating, reports_on_time
         - `it`: device_requests, security_events, tasks_on_time, manual_rating, reports_on_time
+
+        مؤشرا القانوني:
+        - `response_speed`: المهام المستحقة في الشهر المنجزة بوقتها، ومعها لرئيس القسم الطلبات الواردة من الأقسام. الطلب بلا موعد والمرفوض خارج الحساب.
+        - `dispute_handling`: الملفات المغلقة في الشهر من المفتوحة فيه، عدا ما بقي في آخره بانتظار قرار المدير التنفيذي. قيمته واحدة لكل موظفي القانوني.
     ComparisonGroup:
       type: object
       properties:
@@ -12659,7 +12695,7 @@ components:
           allOf:
           - {$ref: '#/components/schemas/UserRef'}
           nullable: true
-        solutions: {type: string, nullable: true, description: الحلول المقترحة (المرحلة 5)}
+        solutions: {type: string, nullable: true, description: الحلول المقترحة (ملخص المرحلة 5)}
       description: سري — لا يشمله التفويض
     SitePage:
       type: object

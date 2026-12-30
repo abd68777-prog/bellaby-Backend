@@ -127,7 +127,7 @@ class PendingDecisionControllerTest extends TestCase
         $this->actingAsRole(SystemRole::It);
         $this->getJson(self::URL);
 
-        $this->expectsDatabaseQueryCount(19);
+        $this->expectsDatabaseQueryCount(20);
         $this->getJson(self::URL)->assertJsonCount(5, 'data');
     }
 

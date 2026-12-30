@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Support\BusinessCalendar;
 use App\Support\Scoring\Kpis\AgentKpis;
 use App\Support\Scoring\Kpis\ItKpis;
+use App\Support\Scoring\Kpis\LegalKpis;
 use App\Support\Scoring\Kpis\LogisticsKpis;
 use App\Support\Scoring\Kpis\MonitoringKpis;
 use App\Support\Scoring\Kpis\RepKpis;
@@ -57,6 +58,7 @@ final readonly class MonthScores
         'logistics' => LogisticsKpis::class,
         'warehouse_worker' => WarehouseWorkerKpis::class,
         'monitoring' => MonitoringKpis::class,
+        'legal' => LegalKpis::class,
         'it' => ItKpis::class,
     ];
 
