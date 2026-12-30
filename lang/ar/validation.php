@@ -151,6 +151,8 @@ return [
     'duplicate_item_line' => 'الصنف مذكور في سطر آخر. اجمع الكمية في سطر واحد.',
     'sample_request_closed' => 'طلب العينات لم يعد جديداً.',
     'not_rated_by_hand' => 'هذا الموظف لا يحتاج تقييماً يدوياً في هذا الشهر.',
+    'expense_category_not_in_budget' => 'البند (category_id: :id) ليس من بنود هذا الشهر.',
+    'expense_category_not_in_actual' => 'البند (category_id: :id) لا يُدخل مصروفه في هذا الشهر.',
     'no_month_winner' => 'لا ترشيح لهذا الاختيار في هذا الشهر.',
     'not_a_candidate' => 'ليس من المرشحين المتاحين في هذا الشهر.',
     'plan_month_over' => 'انتهى هذا الشهر، ولا يمكن طلب تعديل خطته.',
@@ -468,5 +470,7 @@ return [
         'leave_client_uuid' => 'الإجازة',
         'report_client_uuid' => 'التقرير',
         'text' => 'النص',
+        'budget' => 'الميزانية',
+        'actual' => 'المصروف الفعلي',
     ],
 ];

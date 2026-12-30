@@ -123,7 +123,7 @@ class DashboardSummaryTest extends StockTestCase
                 'reps_total', 'visited_points_pct', 'sample_requests_open_count',
             ]],
             'accounting' => [SystemRole::Accounting, 'accounting', [
-                'month', 'month_status', 'fifth_work_day', 'collected_value_month', 'deliveries_value_month', 'unpaid_value', 'overdue_value', 'leaves_pending_count',
+                'month', 'month_status', 'fifth_work_day', 'missing_expenses_count', 'collected_value_month', 'deliveries_value_month', 'unpaid_value', 'overdue_value', 'leaves_pending_count',
             ]],
             'agent' => [SystemRole::Agent, 'agent', [
                 'month', 'sales_estimate_month', 'new_customers_month', 'unpaid_value', 'overdue_value', 'overdue_deliveries', 'due_soon_count',

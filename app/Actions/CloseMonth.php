@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Notifications\UserNotification;
 use App\Support\BusinessCalendar;
 use App\Support\Dashboards\MonthStatus;
+use App\Support\Expenses\MonthBudget;
 use App\Support\Scoring\CustomerScores;
 use App\Support\Scoring\MonthRoster;
 use App\Support\Scoring\MonthScores;
@@ -23,8 +24,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
 /**
- * Closes a month: its scores are kept as they are, its manual ratings and
- * deductions no longer change, and its winners wait for approval.
+ * Closes a month: its scores are kept as they are, its manual ratings,
+ * deductions, budget and expenses no longer change, and its winners wait for approval.
  */
 final readonly class CloseMonth
 {
@@ -34,10 +35,11 @@ final readonly class CloseMonth
         private MonthStatus $months,
         private CustomerScores $customers,
         private BusinessCalendar $calendar,
+        private MonthBudget $budget,
     ) {}
 
     /**
-     * @return bool Whether it is closed now. Not before its fifth work day of grace is over, nor while a rating is missing.
+     * @return bool Whether it is closed now. Not before its fifth work day of grace is over, nor while a rating or an expense is missing.
      */
     public function handle(string $month): bool
     {
@@ -48,14 +50,14 @@ final readonly class CloseMonth
                 return true;
             }
 
-            // The expenses are waited for too once there are any (BE-47).
-            if ($this->calendar->today() <= $this->months->fifthWorkDay($month) || $this->roster->missingRatings($month)->isNotEmpty()) {
+            if ($this->calendar->today() <= $this->months->fifthWorkDay($month) || $this->roster->missingRatings($month)->isNotEmpty() || $this->budget->missing($month)->isNotEmpty()) {
                 return false;
             }
 
             $scores = $this->scores->of($month);
             $scores->each(fn (MonthlyScore $score) => $score->fill(['status' => ScoreStatus::Final])->save());
             $winners = [...$this->winnersOf($scores), ...$this->customerWinner($month)];
+            $this->budget->keep($month);
             $closing->update(['closed_at' => now()]);
             $closing->recordAudit(AuditAction::MonthClosingClose, after: $closing->auditSnapshot());
             $this->announce($closing, $winners);

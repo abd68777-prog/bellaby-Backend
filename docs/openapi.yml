@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.19.0
+  version: 4.20.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,18 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.20.0 (كانون الأول 2026)
+
+
+    - مسارات `/expense-categories` و`/budgets` و`/expenses` عاملة، و`expense_categories` في `/lookups` (الفعّالة وحدها).
+
+    - إغلاق الشهر ينتظر المصاريف: `missing_expenses` و`missing_expenses_count` بنود لم يُحفظ مصروفها بعد نهاية الشهر. ويصل المحاسبة `month_closing_waiting` بما ينقصها.
+
+    - `PUT /budgets/{month}`: `budget` يقبل null كما في وصفه، والأشهر القادمة مقبولة. وأضيف 404 لصيغة شهر غير صحيحة، و422 لتعديل البند.
+
+    - `ExecutiveDashboard.expenses`: ميزانية الشهر كما في `GET /budgets/{month}`.
 
 
     ## تغييرات 4.19.0 (كانون الأول 2026)
@@ -7699,7 +7711,7 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `month_closings.view`. الإغلاق آلي ليلًا بعد نهاية يوم العمل الخامس إن اكتملت الشروط وأُغلق الشهر الذي قبله؛ لا مسار للإغلاق اليدوي. صيغة
-        شهر غير صحيحة: 404. شهر لم يبدأ: 422 `month_in_future`. `missing_expenses` فارغة حتى تُبنى المصاريف.'
+        شهر غير صحيحة: 404. شهر لم يبدأ: 422 `month_in_future`. `missing_expenses`: البنود المُدخلة التي لم يُحفظ مصروفها بعد نهاية الشهر، وفارغة بعد الإغلاق.'
       x-permissions: [month_closings.view]
   /month-winners/{month}:
     get:
@@ -7799,12 +7811,12 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
       x-permissions: [budgets.manage, expenses.enter]
-      description: 'الصلاحية: `budgets.manage` أو `expenses.enter`.'
+      description: 'الصلاحية: `budgets.manage` أو `expenses.enter`. كل البنود، والمعطّلة منها.'
     post:
       tags: [Scoring & Expenses]
       summary: إضافة بند مصروف (المدير التنفيذي)
       description: 'الصلاحية: `budgets.manage`. البند الجديد ENTERED دائمًا (يدخل فعليه المحاسب). البنود النظامية: «عينات ومواد» COMPUTED و«المواصلات» ENTERED،
-        وكلاهما is_system.'
+        وكلاهما is_system. الاسم 150 حرفًا ولا يتكرر. يبدأ البند من شهر إضافته، فلا ينتظره إغلاق شهر قبله.'
       requestBody:
         required: true
         content:
@@ -7831,7 +7843,7 @@ paths:
     patch:
       tags: [Scoring & Expenses]
       summary: تعديل/تعطيل بند
-      description: 'الصلاحية: `budgets.manage`.'
+      description: 'الصلاحية: `budgets.manage`. البند المعطّل يختفي من الأشهر المفتوحة ولا ينتظره إغلاقها، وتبقى أرقامه وتعود بتفعيله. الأشهر المغلقة لا تتغير. بند نظامي: 409 `system_entry_locked`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -7855,6 +7867,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
         '409':
           description: بند نظامي
           content:
@@ -7881,13 +7894,14 @@ paths:
                   data: {$ref: '#/components/schemas/Budget'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
       x-permissions: [budgets.manage, expenses.enter, dashboard.executive]
-      description: 'الصلاحية: `budgets.manage` أو `expenses.enter` أو `dashboard.executive`.'
+      description: 'الصلاحية: `budgets.manage` أو `expenses.enter` أو `dashboard.executive`. لأي شهر، ولو لم يبدأ. صيغة شهر غير صحيحة: 404. الشهر المغلق يبقى ببنوده وأرقامه عند إغلاقه.'
     put:
       tags: [Scoring & Expenses]
       summary: تحديد الميزانية لكل بند (المدير التنفيذي)
       description: 'الصلاحية: `budgets.manage`. يرسل الأسطر التي تتغيّر وحدها (جزئي)؛ `budget = null` يفرغ البند. البنود المعطّلة لا تظهر في ميزانية الشهر.
-        الشهر المغلق: 409 `month_closed`.'
+        الشهر المغلق: 409 `month_closed`. تُحدَّد للأشهر القادمة أيضًا. بند ليس من بنود الشهر: 422 `lines.N.budget`.'
       parameters:
       - name: month
         in: path
@@ -7906,7 +7920,11 @@ paths:
                     type: object
                     properties:
                       category_id: {type: integer}
-                      budget: {$ref: '#/components/schemas/Money'}
+                      budget:
+                        type: string
+                        allOf:
+                        - {$ref: '#/components/schemas/Money'}
+                        nullable: true
                     required: [category_id, budget]
               required: [lines]
       responses:
@@ -7920,6 +7938,7 @@ paths:
                   data: {$ref: '#/components/schemas/Budget'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationError'}
         '409':
           description: month_closed
@@ -7933,7 +7952,8 @@ paths:
       summary: إدخال المصروف الفعلي (المحاسب)
       description: 'الصلاحية: `expenses.enter`. للبنود ENTERED فقط؛ بند العينات يُحسب وحده. يُقفل بإغلاق الشهر. جزئي: تُرسل البنود المُدخلة (ENTERED) التي
         تُحفظ وحدها؛ البند بلا مصروف يُرسل `0.00` ليُحتسب مكتملًا. مفاتيح 422 `lines.N.actual` بترتيب الجسم المرسل، ومعها `category_id` في الرسالة. المحاسب
-        يرى الميزانية والنسبة للاطلاع.'
+        يرى الميزانية والنسبة للاطلاع. ما حُفظ قبل نهاية الشهر يظهر ولا يكفي للإغلاق: يُحفظ مرة أخرى بعد نهايته، ولو بالمبلغ نفسه. بند ليس من بنود الشهر المُدخلة: 422 `lines.N.actual`.
+        شهر لم يبدأ: 422 `month_in_future`.'
       parameters:
       - name: month
         in: path
@@ -7966,6 +7986,7 @@ paths:
                   data: {$ref: '#/components/schemas/Budget'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationError'}
         '409':
           description: month_closed
@@ -8012,7 +8033,7 @@ paths:
     get:
       tags: [Dashboards & Reports]
       summary: لوحة المدير التنفيذي (للعرض لا للتقييم)
-      description: 'الصلاحية: `dashboard.executive`. الأهداف والمصاريف فارغة حتى تُبنى أقسامها. شهر لم يبدأ: 422 `month_in_future`.'
+      description: 'الصلاحية: `dashboard.executive`. شهر لم يبدأ: 422 `month_in_future`.'
       parameters:
       - name: month
         in: query
@@ -12315,7 +12336,8 @@ components:
         total_actual: {$ref: '#/components/schemas/Money'}
         total_ratio_pct: {type: number, nullable: true}
         locked: {type: boolean, description: بعد إغلاق الشهر}
-      description: 'بند العينات والمواد: الفعلي = الموزّع في زيارات الشهر × تكلفة الوحدة المنسوخة'
+      description: 'بند العينات والمواد: الفعلي = الموزّع في زيارات الشهر المنتهية (عدا المرفوضة) × تكلفة الوحدة المنسوخة. صنف بلا كلفة وقت الزيارة لا يضيف شيئًا. يثبت عند إغلاق الشهر.
+        النسبة null بلا ميزانية أو بميزانية صفر، والإجمالي = مجموع الفعلي ÷ مجموع الميزانيات.'
     ExecutiveDashboard:
       type: object
       properties:
@@ -13343,7 +13365,7 @@ components:
           enum: [OPEN, WAITING, CLOSED]
           description: كما في MonthClosing
         fifth_work_day: {type: string, format: date, description: خامس يوم عمل من الشهر التالي}
-        missing_expenses_count: {type: integer, description: لا يُرسل حتى تُبنى المصاريف}
+        missing_expenses_count: {type: integer, description: عدد `missing_expenses` في MonthClosing}
         collected_value_month:
           type: string
           allOf:

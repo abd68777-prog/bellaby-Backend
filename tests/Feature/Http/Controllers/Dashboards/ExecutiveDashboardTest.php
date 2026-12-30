@@ -48,7 +48,9 @@ class ExecutiveDashboardTest extends TestCase
         $this->getJson(self::URL.'?month=2027-03')->assertOk()
             ->assertJsonPath('data.month_status', 'OPEN')
             ->assertJsonPath('data.is_final', false)
-            ->assertJsonPath('data.expenses', ['month' => '2027-03', 'lines' => [], 'total_budget' => '0.00', 'total_actual' => '0.00', 'total_ratio_pct' => null, 'locked' => false]);
+            ->assertJsonPath('data.expenses.lines.*.category.name', ['عينات ومواد', 'المواصلات'])
+            ->assertJsonPath('data.expenses.lines.*.actual', ['0.00', null])
+            ->assertJsonPath('data.expenses.locked', false);
         $this->getJson(self::URL.'?month=2027-02')->assertOk()->assertJsonPath('data.month_status', 'WAITING')->assertJsonPath('data.is_final', false);
 
         MonthClosing::factory()->create(['month' => '2027-02']);

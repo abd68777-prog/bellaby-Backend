@@ -10,6 +10,7 @@ use App\Http\Resources\UserResource;
 use App\Models\MonthlyScore;
 use App\Models\PlanTarget;
 use App\Models\User;
+use App\Support\Expenses\MonthBudget;
 use App\Support\Money;
 use App\Support\PendingDecisions\PendingDecisions;
 use App\Support\Plans\PlanActuals;
@@ -18,8 +19,7 @@ use App\Support\Scoring\MonthScores;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * The executive's month, to follow and not to rate by. The expenses are empty
- * until BE-47 is built.
+ * The executive's month, to follow and not to rate by.
  */
 final readonly class ExecutiveDashboard
 {
@@ -29,6 +29,7 @@ final readonly class ExecutiveDashboard
         private TaskCompletion $tasks,
         private MonthScores $scores,
         private PlanActuals $actuals,
+        private MonthBudget $budget,
     ) {}
 
     /**
@@ -50,14 +51,7 @@ final readonly class ExecutiveDashboard
             'lowest_by_score' => $this->lowest($scores),
             'item_targets' => $this->itemTargets($plan, $month),
             'agent_targets' => $this->agentTargets($plan, $month),
-            'expenses' => [
-                'month' => $month,
-                'lines' => [],
-                'total_budget' => Money::of(0),
-                'total_actual' => Money::of(0),
-                'total_ratio_pct' => null,
-                'locked' => $isClosed,
-            ],
+            'expenses' => $this->budget->of($month),
             'is_final' => $isClosed,
             'month_status' => $status,
             'score_groups' => $this->groups($scores),

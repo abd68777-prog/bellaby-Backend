@@ -41,6 +41,7 @@ class LookupControllerTest extends TestCase
             ->assertJsonPath('data.specialties.*.name', ['a', 'b'])
             ->assertJsonPath('data.return_reasons.0.system_key', 'BATCH_RECALL')
             ->assertJsonPath('data.visit_purposes', [])
+            ->assertJsonPath('data.expense_categories.*.name', ['عينات ومواد', 'المواصلات'])
             ->assertJsonPath('data.departments.0.value', 'EXECUTIVE')
             ->assertJsonPath('data.rating_scale.0', ['value' => 100, 'label' => 'ممتاز'])
             ->assertJsonPath('data.enum_labels.RegionClass.1', ['value' => 'B', 'label' => 'نمو'])
@@ -54,13 +55,13 @@ class LookupControllerTest extends TestCase
         }
     }
 
-    public function test_the_lists_take_one_query_together_and_the_places_three(): void
+    public function test_the_lists_take_two_queries_together_and_the_places_three(): void
     {
         Governorate::factory()->create(['name' => 'حلب']);
         $this->actingAs(User::factory()->withRole(SystemRole::It)->create(), 'clerk');
         $this->getJson(self::URL);
 
-        $this->expectsDatabaseQueryCount(4);
+        $this->expectsDatabaseQueryCount(5);
         $this->getJson(self::URL)->assertOk()->assertJsonPath('data.geo.countries.0.regions.0.governorates.0.name', 'حلب');
     }
 
