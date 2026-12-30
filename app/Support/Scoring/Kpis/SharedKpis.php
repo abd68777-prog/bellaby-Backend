@@ -49,8 +49,6 @@ final readonly class SharedKpis
                     array_filter([$onTime, $reported]),
                 ))),
                 Kpi::ReportsOnTime->value => $reported,
-                // The other departments' requests join the tasks with BE-43.
-                Kpi::ResponseSpeed->value => $onTime,
             ];
         }
 
