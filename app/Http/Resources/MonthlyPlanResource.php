@@ -7,7 +7,6 @@ use App\Enums\PlanVersionStatus;
 use App\Models\MonthlyPlan;
 use App\Models\PlanTarget;
 use App\Models\PlanVersion;
-use App\Support\Dashboards\Target;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -67,27 +66,12 @@ class MonthlyPlanResource extends JsonResource
 
     /**
      * @param  Collection<int, PlanTarget>  $targets
-     * @return list<array<string, mixed>> The contract's `PlanTarget`.
+     * @return list<PlanTargetResource>
      */
     private function targets(Collection $targets): array
     {
-        return array_values($targets->map(function (PlanTarget $target): array {
-            $row = $target->row;
-
-            return [
-                'row_id' => $row->id,
-                'type' => $row->metric->type(),
-                'metric' => $row->metric,
-                ...$row->only(['region_id', 'agent_id', 'item_id', 'visit_point_type_id', 'specialty_id']),
-                ...Target::of((float) $target->target, $this->actuals[$row->id] ?? null),
-                'label' => $row->label(),
-                'short_label' => $row->shortLabel(),
-                'region' => $row->region?->only(['id', 'name']),
-                'agent' => $row->agent === null ? null : [...$row->agent->only(['id', 'name']), 'governorates' => UserResource::governorates($row->agent)],
-                'item' => $row->item === null ? null : new ItemRefResource($row->item),
-                'visit_point_type' => $row->visitPointType === null ? null : new ListEntryResource($row->visitPointType),
-                'specialty' => $row->specialty === null ? null : new ListEntryResource($row->specialty),
-            ];
-        })->all());
+        return array_values($targets
+            ->map(fn (PlanTarget $target): PlanTargetResource => new PlanTargetResource($target->row, (float) $target->target, $this->actuals[$target->plan_row_id] ?? null))
+            ->all());
     }
 }

@@ -14,6 +14,7 @@ use App\Enums\TaskSubmissionDecision;
 use App\Exceptions\ApiException;
 use App\Http\Resources\UserRefResource;
 use App\Models\Deduction;
+use App\Models\PeriodicReport;
 use App\Models\Task;
 use App\Models\TaskResolution;
 use App\Models\TaskSubmission;
@@ -64,6 +65,31 @@ final readonly class SaveTask
     }
 
     /**
+     * What an approved periodic report asks for: an item of its plan, or what
+     * the executive wants followed up. The report settles who does it.
+     */
+    public function createFromReport(PeriodicReport $report, User $assigner, User $assignee, string $title, CarbonImmutable $dueAt, ?string $followUp = null): Task
+    {
+        return DB::transaction(function () use ($report, $assigner, $assignee, $title, $dueAt, $followUp): Task {
+            $task = Task::query()->create([
+                'title' => $title,
+                'description' => $followUp,
+                'priority' => Priority::Normal,
+                'source' => $followUp === null ? TaskSource::Plan : TaskSource::FollowUp,
+                'status' => TaskStatus::New,
+                'assigned_by' => $assigner->id,
+                'assignee_id' => $assignee->id,
+                'due_at' => $dueAt,
+                'periodic_report_id' => $report->id,
+            ]);
+            $task->recordAudit(AuditAction::TaskCreate, after: $task->auditSnapshot());
+            $this->tell($assignee, NotificationType::TaskAssigned, $task);
+
+            return $task;
+        });
+    }
+
+    /**
      * @throws ApiException
      */
     public function start(User $user, Task $task): Task
@@ -105,7 +131,8 @@ final readonly class SaveTask
 
     /**
      * A rejected submission leaves the task with the assignee, and overdue when
-     * its time has passed: it was not accepted before then.
+     * its time has passed: it was not accepted before then. The executive's
+     * delegate decides too on what a head does of their report's plan.
      *
      * @param  array{decision: string, reason?: ?string}  $data  Validated.
      *
@@ -114,7 +141,14 @@ final readonly class SaveTask
     public function decide(User $user, Task $task, TaskSubmission $submission, array $data): Task
     {
         return $this->change($task, function (Task $task) use ($user, $submission, $data): void {
-            $this->ensureIs($user, $task->assigned_by);
+            $onBehalfOf = $task->delegatorDecidingBy($user);
+
+            if ($onBehalfOf === null) {
+                $this->ensureIs($user, $task->assigned_by);
+            } elseif ($task->assignee_id === $user->id) {
+                throw new ApiException(ErrorCode::SelfDecisionForbidden);
+            }
+
             $submission->refresh();
 
             if ($task->status !== TaskStatus::Submitted || $submission->decision !== null) {
@@ -129,7 +163,7 @@ final readonly class SaveTask
                 'reject_reason' => $isAccepted ? null : $data['reason'] ?? null,
                 'decided_by' => $user->id,
                 'decided_at' => now(),
-            ]));
+            ]), $onBehalfOf);
             // Late again, it waits for a decision again.
             $task->update($isAccepted
                 ? ['status' => TaskStatus::Approved]

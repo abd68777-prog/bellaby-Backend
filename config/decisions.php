@@ -10,6 +10,8 @@ use App\Support\PendingDecisions\LeaveDecisions;
 use App\Support\PendingDecisions\ManualRatingDecisions;
 use App\Support\PendingDecisions\MonthWinnerDecisions;
 use App\Support\PendingDecisions\OverdueTaskDecisions;
+use App\Support\PendingDecisions\PeriodicReportDecisions;
+use App\Support\PendingDecisions\PlanItemTaskDecisions;
 use App\Support\PendingDecisions\PlanRevisionDecisions;
 use App\Support\PendingDecisions\SecurityEventDecisions;
 use App\Support\PendingDecisions\StockCountDecisions;
@@ -35,7 +37,9 @@ return [
         DeliveryWriteOffDecisions::class,
         CustomerReturnDecisions::class,
         AgentReturnDecisions::class,
+        PeriodicReportDecisions::class,
         PlanRevisionDecisions::class,
+        PlanItemTaskDecisions::class,
         LeaveDecisions::class,
         OverdueTaskDecisions::class,
         ManualRatingDecisions::class,

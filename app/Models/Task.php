@@ -110,7 +110,8 @@ class Task extends Model
 
     /**
      * The tasks the viewer gave or was given; all of them for the executive and
-     * Monitoring; and for a delegate, the overdue ones they may decide on.
+     * Monitoring; and for a delegate, those they may decide on: the overdue ones
+     * and what the executive gave the heads of their reports' plans.
      *
      * @param  Builder<self>  $query
      */
@@ -126,7 +127,28 @@ class Task extends Model
             if ($viewer->checkPermissionTo(self::RESOLVE)) {
                 $any->orWhere(fn (Builder $overdue) => $overdue->overdue());
             }
+
+            $delegator = $viewer->actingOnBehalfOf(PeriodicReport::DECIDE);
+
+            if ($delegator !== null) {
+                $any->orWhere(fn (Builder $planned) => $planned->where('tasks.source', TaskSource::Plan)->where('tasks.assigned_by', $delegator->id));
+            }
         });
+    }
+
+    /**
+     * On whose behalf a delegate decides on what was handed in. Null when they
+     * may not, or need no delegation for it.
+     */
+    public function delegatorDecidingBy(User $user): ?User
+    {
+        if ($this->source !== TaskSource::Plan || $this->assigned_by === $user->id) {
+            return null;
+        }
+
+        $delegator = $user->actingOnBehalfOf(PeriodicReport::DECIDE);
+
+        return $delegator?->id === $this->assigned_by ? $delegator : null;
     }
 
     public static function mayBeSeenWholeBy(User $viewer): bool

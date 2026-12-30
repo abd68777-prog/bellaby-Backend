@@ -35,6 +35,14 @@ class PlanRow extends Model
     public $timestamps = false;
 
     /**
+     * What it counts, the same for the like of it in another month's plan.
+     */
+    public function identity(): string
+    {
+        return implode(':', [$this->metric->value, ...array_map(fn (string $dimension): string => (string) $this->{$dimension}, self::DIMENSIONS)]);
+    }
+
+    /**
      * The names of what it is about. Needs `RELATIONS` loaded, as does the next.
      */
     public function label(): string

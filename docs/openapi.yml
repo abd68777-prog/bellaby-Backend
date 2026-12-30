@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.17.0
+  version: 4.18.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,32 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.18.0 (كانون الأول 2026)
+
+
+    - مسارات `/periodic-reports` عاملة. القائمة بلا الأقسام (التفاصيل وحدها)، والنسخ بلا `snapshot_note`.
+
+    - `periodic_reports.create` تشمل السوبرفايزر: يكتب تقريره عن مندوبيه، بلا أهداف. فريقه هو من يتبعونه مباشرة.
+
+    - تقرير المراقبة يذهب مباشرة إلى المدير التنفيذي (`REVIEWED`)، و`monitoring_review` فيه null.
+
+    - أول تقرير شهري لكل قسم مسودة عن الشهر السابق، مهلتها 3 أيام عمل من إنشائها، ولا يُحسب في النقاط.
+
+    - `POST /periodic-reports/{id}/decision`: `required_action_due` اختياري مع APPROVE_WITH_FOLLOW_UP.
+
+    - `next_period_targets` في الشهري للمبيعات والمكتب العلمي وحده، ويلزم فيه هدف واحد على الأقل عند الإرسال.
+
+    - `needs_from_departments`: أضيف `request_id`، والسطر المُرسل ثابت. `failure_reasons`: أضيف `row_id`.
+
+    - حقول المسودة التي لم تُكتب بعد قد تكون null، و`row_id` لسطر هدف مُضاف null.
+
+    - `POST /tasks/{id}/submissions/{submission_id}/decision`: يقرر المفوَّض أيضًا في مهام بنود الخطة التي أسندها المدير التنفيذي.
+
+    - `PendingDecision`: حُدّد `meta` في `PERIODIC_REPORT` و`PLAN_ITEM_TASK`.
+
+    - «التقارير بوقتها» و«جودة التقارير» في `GET /scores` عاملان الآن، و«الالتزام» متوسط المهام والتقارير.
 
 
     ## تغييرات 4.17.0 (كانون الأول 2026)
@@ -642,7 +668,7 @@ x-permissions-catalog:
   new_in_v4: true
 - key: periodic_reports.create
   label: كتابة التقرير الدوري
-  roles: [مدير المبيعات, مدير المكتب العلمي, مدير المحاسبة, اللوجستي, المراقبة والتقييم, القانوني, IT]
+  roles: [مدير المبيعات, مدير المكتب العلمي, السوبرفايزر, مدير المحاسبة, اللوجستي, المراقبة والتقييم, القانوني, IT]
   delegable: false
   new_in_v4: true
 - key: periodic_reports.decide
@@ -6832,7 +6858,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ConflictStatus'}
-      description: 'الصلاحية: `tasks.view`. المُسند وحده. السبب إلزامي للرفض، وتعود المهمة IN_PROGRESS.'
+      description: 'الصلاحية: `tasks.view`. المُسند، أو مفوَّض المدير التنفيذي في مهمة من بنود خطة تقرير (إلا مهمته هو، 403 `self_decision_forbidden`). السبب إلزامي للرفض، وتعود المهمة IN_PROGRESS.'
       x-permissions: [tasks.view]
   /tasks/{id}/reassign:
     post:
@@ -7208,13 +7234,14 @@ paths:
                       items: {$ref: '#/components/schemas/PeriodicReport'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `periodic_reports.create` أو `periodic_reports.review` أو `periodic_reports.decide`. النطاقات: رئيس القسم `mine`، والمراقبة
-        `to_review` و`all` (كل الأقسام)، والمدير التنفيذي `to_decide` و`all` و`mine`. نطاق لا يملكه الدور: 403. الفترة على period_end.'
+        `to_review` و`all` (كل الأقسام)، والمدير التنفيذي `to_decide` و`all` و`mine`. نطاق لا يملكه الدور: 403. الفترة على period_end. القائمة بلا الأقسام، وهي في التفاصيل. البحث باسم الكاتب.'
       x-permissions: [periodic_reports.create, periodic_reports.review, periodic_reports.decide]
     post:
       tags: [Periodic Reports & Plans]
       summary: إنشاء تقرير اختياري
-      description: 'الصلاحية: `periodic_reports.create`. الإجبارية مسودة تلقائية عند نهاية الفترة.'
+      description: 'الصلاحية: `periodic_reports.create`. الإجبارية مسودة تلقائية عند نهاية الفترة. الفترة لا تكون في المستقبل، والاختياري بلا مهلة.'
       requestBody:
         required: true
         content:
@@ -7265,7 +7292,7 @@ paths:
       tags: [Periodic Reports & Plans]
       summary: حفظ الأقسام اليدوية
       description: 'الصلاحية: `periodic_reports.create`. المسؤول في بند الخطة من القسم نفسه (`plan_responsible_outside_department`) — العمل من قسم آخر يُكتب
-        طلبًا.'
+        طلبًا. المسؤول في تقرير السوبرفايزر هو أو أحد مندوبيه. يُحفظ ما أُرسل من أقسام وحده، والقائمة المرسلة تحل محل السابقة (عدا problems وoverdue_work وteam_evaluation وfailure_reasons فتُحدَّث سطورها المرسلة).'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -7298,7 +7325,7 @@ paths:
       summary: إرسال بعد الإقرار (→ SUBMITTED)
       description: 'الصلاحية: `periodic_reports.create`. تُثبَّت الأرقام في نسخة جديدة، وتُنشأ الطلبات بين الأقسام. `declaration_required` إن لم يُؤكَّد
         الإقرار. `declaration_confirmed` في /submit وحده. الإلزامي عند الإرسال: executive_summary.summary، وسبب وإجراء وموعد كل عمل متأخر، وسبب كل هدف لم
-        يتحقق، وتقييم كل عضو في team_evaluation. المفاتيح بمسارات Laravel (`risks.0.text`، `overdue_work.1.reason`، `next_period_plan.0.responsible_id`).'
+        يتحقق، وتقييم كل عضو في team_evaluation، وحقول كل سطر مكتوب في risks وneeds_from_departments (عدا الموعد) وnext_period_plan، وهدف واحد على الأقل في next_period_targets للشهري في المبيعات والمكتب العلمي. تقرير المراقبة يصير REVIEWED مباشرة. المفاتيح بمسارات Laravel (`risks.0.text`، `overdue_work.1.reason`، `next_period_plan.0.responsible_id`).'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -7345,7 +7372,7 @@ paths:
               properties:
                 is_complete: {type: boolean}
                 needs_verification: {type: boolean}
-                notes: {type: string}
+                notes: {type: string, nullable: true}
               required: [is_complete, needs_verification]
       responses:
         '200':
@@ -7373,7 +7400,7 @@ paths:
       description: 'الصلاحية: `periodic_reports.decide`. عند الاعتماد: بنود الخطة → مهام، والأهداف → خطة الشهر التالي، وFOLLOW_UP → مهمة لرئيس القسم. المفوَّض
         لا يقرر في تقريره. `required_action` إلزامي مع APPROVE_WITH_FOLLOW_UP وRETURN_FOR_EDIT وREQUEST_INFO. RETURN_FOR_EDIT وREQUEST_INFO كلاهما → RETURNED
         (الفرق في `executive_decision.decision`)، والمعاد يُرسل بنسخة جديدة ويعود إلى المراقبة. المفوَّض على تقرير قسمه: 403 `self_decision_forbidden`.
-        قرار متزامن: 409 `already_decided`.'
+        قرار متزامن: 409 `already_decided`. بند الخطة الذي مضى موعده وقت الاعتماد موعده نهاية ثالث يوم عمل بعده. مهمة رئيس القسم من بنود خطته يُسندها المدير التنفيذي.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -7384,9 +7411,10 @@ paths:
               type: object
               properties:
                 decision: {$ref: '#/components/schemas/ExecReportDecision'}
-                notes: {type: string}
-                required_action: {type: string}
-                admin_decision: {type: string, description: إلزامي مع APPROVE_WITH_ADMIN_DECISION}
+                notes: {type: string, nullable: true}
+                required_action: {type: string, nullable: true}
+                required_action_due: {type: string, format: date, nullable: true, description: مع APPROVE_WITH_FOLLOW_UP وحده. من غيره نهاية ثالث يوم عمل بعد القرار}
+                admin_decision: {type: string, nullable: true, description: إلزامي مع APPROVE_WITH_ADMIN_DECISION}
               required: [decision]
       responses:
         '200':
@@ -11775,7 +11803,7 @@ components:
           allOf:
           - {$ref: '#/components/schemas/ListEntry'}
           nullable: true
-        row_id: {type: integer, description: معرّف ثابت للسطر عبر النسخ (للمقارنة بين الخطة والتعديل)}
+        row_id: {type: integer, nullable: true, description: معرّف ثابت للسطر عبر النسخ (للمقارنة بين الخطة والتعديل). null لسطر أضيف في تقرير دوري لم يُعتمد}
       description: 'أهداف المكتب العلمي والمبيعات بحقول محددة؛ الفعلي يُحسب آليًا. أبعاد كل metric (وغيرها null): VISITS بلا أبعاد؛ CATEGORY_VISITS نوع الجهة
         والاختصاص اختياري؛ ITEM_DISCUSSIONS وITEM_SALES_VALUE منتج؛ ITEM_SAMPLES عينة؛ SALES_VALUE وNEW_CUSTOMERS وكيل ومنطقة؛ MANAGER_VISITS المنطقة اختيارية.
         الهدف عدد صحيح إلا في القيمة. `actual` بقيمة null لما لا يُسجَّل بعد.'
@@ -11798,8 +11826,8 @@ components:
         executive_summary:
           type: object
           properties:
-            summary: {type: string}
-            achievements: {type: string}
+            summary: {type: string, nullable: true}
+            achievements: {type: string, nullable: true}
             failures:
               type: array
               items:
@@ -11842,78 +11870,109 @@ components:
           items:
             type: object
             properties:
-              text: {type: string}
+              text: {type: string, nullable: true}
               probability:
                 type: string
-                enum: [LOW, MEDIUM, HIGH]
+                nullable: true
+                enum: [LOW, MEDIUM, HIGH, null]
               impact:
                 type: string
-                enum: [LOW, MEDIUM, HIGH]
+                nullable: true
+                enum: [LOW, MEDIUM, HIGH, null]
               level:
                 type: string
-                enum: [LOW, MEDIUM, HIGH, CRITICAL]
+                nullable: true
+                enum: [LOW, MEDIUM, HIGH, CRITICAL, null]
                 readOnly: true
-        needs_from_management: {type: string}
+                description: 'الاحتمال × التأثير (1–3). 1–2 LOW، و3–4 MEDIUM، و6 HIGH، و9 CRITICAL'
+        needs_from_management: {type: string, nullable: true}
         needs_from_departments:
           type: array
           items:
             type: object
             properties:
-              to_department: {$ref: '#/components/schemas/Department'}
-              description: {type: string}
+              to_department:
+                type: string
+                allOf:
+                - {$ref: '#/components/schemas/Department'}
+                nullable: true
+              description: {type: string, nullable: true}
               due_date: {type: string, format: date, nullable: true}
-            description: كل سطر يصير طلبًا بين الأقسام عند الإرسال
-        cooperation: {type: string}
+              request_id: {type: integer, nullable: true, readOnly: true, description: الطلب الذي صار إليه السطر. null قبل الإرسال}
+            description: كل سطر يصير طلبًا بين الأقسام عند الإرسال، ويبقى ثابتًا بعده
+        cooperation: {type: string, nullable: true}
         team_evaluation:
           type: array
           items:
             type: object
             properties:
               user: {$ref: '#/components/schemas/UserRef'}
-              tasks_auto: {type: number, readOnly: true, description: نسبة مئوية 0–100}
-              commitment_auto: {type: number, readOnly: true, description: نسبة مئوية 0–100}
-              quality: {$ref: '#/components/schemas/RatingScale'}
-              productivity: {$ref: '#/components/schemas/RatingScale'}
-              overall: {$ref: '#/components/schemas/RatingScale'}
+              tasks_auto: {type: number, nullable: true, readOnly: true, description: نسبة مئوية 0–100}
+              commitment_auto: {type: number, nullable: true, readOnly: true, description: نسبة مئوية 0–100}
+              quality:
+                type: string
+                allOf:
+                - {$ref: '#/components/schemas/RatingScale'}
+                nullable: true
+              productivity:
+                type: string
+                allOf:
+                - {$ref: '#/components/schemas/RatingScale'}
+                nullable: true
+              overall:
+                type: string
+                allOf:
+                - {$ref: '#/components/schemas/RatingScale'}
+                nullable: true
           description: null حين لا فريق للمسؤول
           nullable: true
         head_evaluation:
           type: object
           properties:
-            plan_achievement_pct: {type: number, readOnly: true, nullable: true, description: نسبة مئوية 0–100 (قد تتجاوز 100)}
-            overall: {$ref: '#/components/schemas/RatingScale'}
-            score_100: {type: integer, minimum: 0, maximum: 100}
-            system_score: {type: number, readOnly: true, nullable: true, description: نقاط النظام 0–100 من MonthlyScore}
+            plan_achievement_pct: {type: number, readOnly: true, nullable: true, description: 'نسبة مئوية 0–100 (قد تتجاوز 100). المبيعات بقيمة البيع، والمكتب العلمي بالزيارات'}
+            overall:
+              type: string
+              allOf:
+              - {$ref: '#/components/schemas/RatingScale'}
+              nullable: true
+            score_100: {type: integer, nullable: true, minimum: 0, maximum: 100}
+            system_score: {type: number, readOnly: true, nullable: true, description: نقاط النظام 0–100 من MonthlyScore، ومتوسط الأشهر في الربعي والسنوي}
         next_period_plan:
           type: array
           items:
             type: object
             properties:
-              title: {type: string}
-              responsible_id: {type: integer, description: من القسم نفسه}
-              due_date: {type: string, format: date}
+              title: {type: string, nullable: true}
+              responsible_id: {type: integer, nullable: true, description: من القسم نفسه}
+              due_date: {type: string, format: date, nullable: true}
             description: تتحول إلى مهام عند الاعتماد
         next_period_targets:
           type: array
           items: {$ref: '#/components/schemas/PlanTarget'}
-          description: تصير خطة الشهر التالي عند الاعتماد
+          description: 'تصير خطة الشهر التالي عند الاعتماد. في الشهري للمبيعات والمكتب العلمي وحده، وتبدأ بسطور خطة شهر التقرير. الحذف بهدف 0'
         declaration_confirmed: {type: boolean, description: مربع الإقرار — إلزامي قبل الإرسال}
         monitoring_review:
           type: object
           properties:
             received_at: {type: string, format: date-time, description: وقت وصول التقرير للمراقبة (آخر إرسال)}
-            is_complete: {type: boolean}
-            needs_verification: {type: boolean}
-            notes: {type: string}
-            reviewed_by: {$ref: '#/components/schemas/UserRef'}
-            reviewed_at: {type: string, format: date-time}
+            is_complete: {type: boolean, nullable: true}
+            needs_verification: {type: boolean, nullable: true}
+            notes: {type: string, nullable: true}
+            reviewed_by:
+              type: object
+              allOf:
+              - {$ref: '#/components/schemas/UserRef'}
+              nullable: true
+            reviewed_at: {type: string, format: date-time, nullable: true}
           nullable: true
+          description: حقولها null قبل المراجعة، وكلها null في تقرير المراقبة
         executive_decision:
           type: object
           properties:
             decision: {$ref: '#/components/schemas/ExecReportDecision'}
             notes: {type: string, nullable: true}
             required_action: {type: string, nullable: true}
+            required_action_due: {type: string, format: date, nullable: true}
             decided_by: {$ref: '#/components/schemas/UserRef'}
             decided_at: {type: string, format: date-time}
             on_behalf_of:
@@ -11934,15 +11993,16 @@ components:
         executive_summary:
           type: object
           properties:
-            summary: {type: string}
-            achievements: {type: string}
+            summary: {type: string, nullable: true}
+            achievements: {type: string, nullable: true}
             failure_reasons:
               type: array
               items:
                 type: object
                 properties:
-                  index: {type: integer}
-                  reason: {type: string}
+                  index: {type: integer, description: ترتيبه في failures}
+                  row_id: {type: integer, nullable: true, description: بدل index. الأدق، فالترتيب قد يتغيّر بين القراءة والحفظ}
+                  reason: {type: string, nullable: true}
         overdue_work:
           type: array
           items:
@@ -11952,9 +12012,9 @@ components:
                 type: string
                 enum: [TASK, DEPARTMENT_REQUEST]
               ref_id: {type: integer}
-              reason: {type: string}
-              action: {type: string}
-              new_due: {type: string, format: date}
+              reason: {type: string, nullable: true}
+              action: {type: string, nullable: true}
+              new_due: {type: string, format: date, nullable: true}
         problems:
           type: array
           items:
@@ -11970,56 +12030,79 @@ components:
           items:
             type: object
             properties:
-              text: {type: string}
+              text: {type: string, nullable: true}
               probability:
                 type: string
-                enum: [LOW, MEDIUM, HIGH]
+                nullable: true
+                enum: [LOW, MEDIUM, HIGH, null]
               impact:
                 type: string
-                enum: [LOW, MEDIUM, HIGH]
-        needs_from_management: {type: string}
+                nullable: true
+                enum: [LOW, MEDIUM, HIGH, null]
+        needs_from_management: {type: string, nullable: true}
         needs_from_departments:
           type: array
           items:
             type: object
             properties:
-              to_department: {$ref: '#/components/schemas/Department'}
-              description: {type: string}
-              due_date: {type: string, format: date}
-        cooperation: {type: string}
+              to_department:
+                type: string
+                allOf:
+                - {$ref: '#/components/schemas/Department'}
+                nullable: true
+              description: {type: string, nullable: true}
+              due_date: {type: string, format: date, nullable: true}
+              request_id: {type: integer, nullable: true, description: للسطر المُرسل كما هو في التقرير. تغييره 422}
+        cooperation: {type: string, nullable: true}
         team_evaluation:
           type: array
           items:
             type: object
             properties:
               user_id: {type: integer}
-              quality: {$ref: '#/components/schemas/RatingScale'}
-              productivity: {$ref: '#/components/schemas/RatingScale'}
-              overall: {$ref: '#/components/schemas/RatingScale'}
+              quality:
+                type: string
+                allOf:
+                - {$ref: '#/components/schemas/RatingScale'}
+                nullable: true
+              productivity:
+                type: string
+                allOf:
+                - {$ref: '#/components/schemas/RatingScale'}
+                nullable: true
+              overall:
+                type: string
+                allOf:
+                - {$ref: '#/components/schemas/RatingScale'}
+                nullable: true
         head_evaluation:
           type: object
           properties:
-            overall: {$ref: '#/components/schemas/RatingScale'}
-            score_100: {type: integer, minimum: 0, maximum: 100}
+            overall:
+              type: string
+              allOf:
+              - {$ref: '#/components/schemas/RatingScale'}
+              nullable: true
+            score_100: {type: integer, nullable: true, minimum: 0, maximum: 100}
         next_period_plan:
           type: array
           items:
             type: object
             properties:
-              title: {type: string}
-              responsible_id: {type: integer}
-              due_date: {type: string, format: date}
+              title: {type: string, nullable: true}
+              responsible_id: {type: integer, nullable: true}
+              due_date: {type: string, format: date, nullable: true}
         next_period_targets:
           type: array
           items: {$ref: '#/components/schemas/PlanTarget'}
       description: رئيس القسم يعدّل `target` لسطور next_period_targets الجاهزة، ويضيف سطرًا بأبعاده (row_id = null).
     PeriodicReportVersion:
       type: object
+      description: snapshot هو التقرير كاملًا بأرقامه المثبّتة لحظة الإرسال
       properties:
         version: {type: integer}
         snapshot: {$ref: '#/components/schemas/PeriodicReport'}
         submitted_at: {type: string, format: date-time}
-        snapshot_note: {type: string, description: snapshot = التقرير كاملًا بأرقامه المثبّتة لحظة الإرسال}
     MonthlyPlan:
       type: object
       properties:
@@ -12335,7 +12418,7 @@ components:
         waiting_since: {type: string, format: date-time}
         delegable: {type: boolean}
         screen: {type: string, example: W16, description: رمز شاشة القرار (W16 · M08 · I21 …)}
-        meta: {type: object, additionalProperties: true, description: 'حقول خفيفة بحسب النوع (STOCK_COUNT: location, differences_count؛ EMPLOYEE_OF_MONTH: month, kind, group_id؛ MANUAL_RATING: user_id, month؛ PLAN_REVISION: department, month)'}
+        meta: {type: object, additionalProperties: true, description: 'حقول خفيفة بحسب النوع (STOCK_COUNT: location, differences_count؛ EMPLOYEE_OF_MONTH: month, kind, group_id؛ MANUAL_RATING: user_id, month؛ PLAN_REVISION: department, month؛ PERIODIC_REPORT: department, kind, period_start, period_end؛ PLAN_ITEM_TASK: periodic_report_id)'}
         due_at: {type: string, format: date-time, nullable: true, description: نهاية المهلة إن وُجدت}
     DashboardSummary:
       oneOf:

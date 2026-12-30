@@ -5,6 +5,7 @@ use App\Jobs\CloseStaleSessions;
 use App\Jobs\CloseStaleVisits;
 use App\Jobs\FlagAttendance;
 use App\Jobs\FlagPendingPhotos;
+use App\Jobs\PreparePeriodicReports;
 use App\Jobs\RecordLowStock;
 use App\Jobs\SendScheduledAlert;
 use App\Models\IdempotencyKey;
@@ -27,7 +28,7 @@ Schedule::job(new FlagAttendance)
 
 // Soon after midnight, when a day or a month is over. The stock first: the
 // scores read it.
-foreach (['00:10' => RecordLowStock::class, '00:30' => CloseMonths::class] as $time => $job) {
+foreach (['00:10' => RecordLowStock::class, '00:30' => CloseMonths::class, '00:40' => PreparePeriodicReports::class] as $time => $job) {
     Schedule::job(new $job)
         ->name(class_basename($job))
         ->dailyAt($time)

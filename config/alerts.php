@@ -8,6 +8,7 @@ use App\Alerts\MonthClosingWaitingAlert;
 use App\Alerts\PaymentDueSoonAlert;
 use App\Alerts\PaymentDueTodayAlert;
 use App\Alerts\PaymentOverdueAlert;
+use App\Alerts\PeriodicReportDueAlert;
 use App\Alerts\TaskOverdueAlert;
 use App\Alerts\TransferUnconfirmedAlert;
 
@@ -36,6 +37,7 @@ return [
         LowStockAlert::class,
         TaskOverdueAlert::class,
         MonthClosingWaitingAlert::class,
+        PeriodicReportDueAlert::class,
     ],
 
 ];
