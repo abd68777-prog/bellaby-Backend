@@ -87,7 +87,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'month_closings.view' => ['إغلاق الشهر', [SystemRole::Executive, SystemRole::Accounting]],
         'month_winners.approve' => ['موظف الشهر', [SystemRole::Executive]],
         'pending_decisions.view' => ['بانتظار قراري', [SystemRole::Executive, SystemRole::SalesManager, SystemRole::ScientificManager, SystemRole::Supervisor, SystemRole::Accounting, SystemRole::Logistics, SystemRole::Monitoring, SystemRole::Legal, SystemRole::It]],
-        'periodic_reports.create' => ['كتابة التقرير الدوري', [SystemRole::SalesManager, SystemRole::ScientificManager, SystemRole::Accounting, SystemRole::Logistics, SystemRole::Monitoring, SystemRole::Legal, SystemRole::It]],
+        'periodic_reports.create' => ['كتابة التقرير الدوري', [SystemRole::SalesManager, SystemRole::ScientificManager, SystemRole::Supervisor, SystemRole::Accounting, SystemRole::Logistics, SystemRole::Monitoring, SystemRole::Legal, SystemRole::It]],
         'periodic_reports.decide' => ['قرار التقرير الدوري', [SystemRole::Executive]],
         'periodic_reports.review' => ['مراجعة التقرير الدوري', [SystemRole::Monitoring]],
         'plans.approve' => ['اعتماد تعديل الخطة', [SystemRole::Executive]],

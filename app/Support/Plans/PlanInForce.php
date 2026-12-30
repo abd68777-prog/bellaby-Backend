@@ -27,11 +27,13 @@ final readonly class PlanInForce
     }
 
     /**
+     * Those of all metrics when none is named.
+     *
      * @return Collection<int, PlanTarget>
      */
     public function targets(PlanMetric ...$metrics): Collection
     {
-        return $this->targets->filter(fn (PlanTarget $target): bool => in_array($target->row->metric, $metrics, true));
+        return $this->targets->filter(fn (PlanTarget $target): bool => $metrics === [] || in_array($target->row->metric, $metrics, true));
     }
 
     /**
@@ -45,6 +47,8 @@ final readonly class PlanInForce
     }
 
     /**
+     * Those of all metrics when none is named.
+     *
      * @return Collection<int, PlanRow>
      */
     public function rows(PlanMetric ...$metrics): Collection

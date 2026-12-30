@@ -26,4 +26,12 @@ enum ExecReportDecision: string
             self::RequestInfo => 'طلب معلومات',
         };
     }
+
+    /**
+     * Whether the report is approved. It goes back to its author otherwise.
+     */
+    public function approves(): bool
+    {
+        return $this !== self::ReturnForEdit && $this !== self::RequestInfo;
+    }
 }

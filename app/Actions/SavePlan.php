@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Auth\Deciders;
 use App\Enums\AuditAction;
 use App\Enums\Department;
 use App\Enums\ErrorCode;
@@ -9,7 +10,6 @@ use App\Enums\NotificationType;
 use App\Enums\PlanVersionStatus;
 use App\Exceptions\ApiException;
 use App\Http\Resources\UserRefResource;
-use App\Models\Delegation;
 use App\Models\MonthClosing;
 use App\Models\MonthlyPlan;
 use App\Models\PlanRow;
@@ -98,7 +98,7 @@ final readonly class SavePlan
             $this->store($revision, $revised);
             $revision->recordAudit(AuditAction::PlanRevisionCreate, after: $revision->auditSnapshot());
 
-            Notification::send($this->deciders($user), (new UserNotification(NotificationType::PlanRevisionRequested, $revision->title(), $revision->id))->afterCommit());
+            Notification::send(Deciders::of(PlanVersion::DECIDE)->reject(fn (User $decider): bool => $decider->is($user)), (new UserNotification(NotificationType::PlanRevisionRequested, $revision->title(), $revision->id))->afterCommit());
 
             return $revision;
         });
@@ -146,18 +146,22 @@ final readonly class SavePlan
     }
 
     /**
-     * What was sent, in its order, then the rows that were not.
+     * What was sent, in its order, then the rows that were not. Saves nothing:
+     * a report checks its targets with it before there is a plan.
      *
-     * @param  list<TargetInput>  $targets
+     * @param  array<int, TargetInput>  $targets
      * @param  array<int, PlanTarget>  $standing  With their rows, by the row's id.
+     * @param  string  $name  The field that the targets were sent in.
      * @return list<array{row: PlanRow, target: string}>
+     *
+     * @throws ApiException When they do not fit the plan.
      */
-    private function merge(MonthlyPlan $plan, array $targets, array $standing): array
+    public function merge(MonthlyPlan $plan, array $targets, array $standing, string $name = 'targets'): array
     {
         $lines = [];
 
         foreach ($targets as $index => $input) {
-            $field = "targets.{$index}";
+            $field = "{$name}.{$index}";
             $row = isset($input['row_id']) ? $this->knownRow($input, $standing, $field) : $this->newRow($plan, $input);
             $target = number_format((float) $input['target'], 2, '.', '');
 
@@ -176,7 +180,7 @@ final readonly class SavePlan
             $lines[] = ['row' => $target->row, 'target' => $target->target];
         }
 
-        $this->ensureNothingCountsTwice($lines);
+        $this->ensureNothingCountsTwice($lines, $name);
 
         return $lines;
     }
@@ -214,7 +218,7 @@ final readonly class SavePlan
      *
      * @param  list<array{row: PlanRow, target: string}>  $lines
      */
-    private function ensureNothingCountsTwice(array $lines): void
+    private function ensureNothingCountsTwice(array $lines, string $name): void
     {
         $parts = [];
 
@@ -232,7 +236,7 @@ final readonly class SavePlan
             $taken = $parts[$whole] ?? [];
 
             if ($taken !== [] && ($part === null || in_array(null, $taken, true) || in_array($part, $taken, true))) {
-                $this->refuse("targets.{$index}", __('validation.plan_rows_overlap'));
+                $this->refuse("{$name}.{$index}", __('validation.plan_rows_overlap'));
             }
 
             $parts[$whole][] = $part;
@@ -251,22 +255,6 @@ final readonly class SavePlan
 
             $version->targets()->create(['plan_row_id' => $row->id, 'target' => $target]);
         }
-    }
-
-    /**
-     * Those whose role approves plans, and whoever stands in for them today.
-     *
-     * @return Collection<int, User>
-     */
-    private function deciders(User $requester): Collection
-    {
-        $approvers = User::permission(PlanVersion::DECIDE)->whereNull('deactivated_at')->get();
-        $delegates = User::query()
-            ->whereNull('deactivated_at')
-            ->whereIn('id', Delegation::query()->current()->whereIn('delegator_id', $approvers->modelKeys())->select('delegate_id'))
-            ->get();
-
-        return $approvers->merge($delegates)->reject(fn (User $user): bool => $user->is($requester))->toBase();
     }
 
     /**
