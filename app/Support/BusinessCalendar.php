@@ -34,6 +34,14 @@ final readonly class BusinessCalendar
     }
 
     /**
+     * The month after the current one, as Y-m.
+     */
+    public function nextMonth(): string
+    {
+        return $this->monthOf($this->endOfMonth($this->currentMonth()));
+    }
+
+    /**
      * The business date (Y-m-d) an instant falls on.
      */
     public function dateOf(DateTimeInterface $instant): string

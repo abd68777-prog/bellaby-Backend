@@ -9,8 +9,8 @@ use App\Support\PendingDecisions\PendingDecisions;
 
 /**
  * The executive's month, to follow and not to rate by. The other lists are
- * empty until their tasks are built: the targets BE-45, the scores and the
- * comparison groups BE-46, and the expenses BE-47.
+ * empty until their tasks are built: the targets BE-45, the scores BE-46, and
+ * the expenses BE-47.
  */
 final readonly class ExecutiveDashboard
 {
@@ -27,12 +27,13 @@ final readonly class ExecutiveDashboard
     {
         $status = $this->months->of($month);
         $isClosed = $status === MonthState::Closed;
+        $taskCompletion = $this->tasks->byEmployee($month);
         $pending = $this->decisions->summaryFor($viewer);
 
         return [
             'month' => $month,
-            'task_completion' => $this->tasks->byEmployee($month),
-            'lowest_by_tasks' => [],
+            'task_completion' => $taskCompletion,
+            'lowest_by_tasks' => $this->tasks->lowestByGroup($taskCompletion, $month),
             'lowest_by_score' => [],
             'item_targets' => [],
             'agent_targets' => [],

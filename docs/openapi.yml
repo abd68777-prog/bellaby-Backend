@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.14.0
+  version: 4.15.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,18 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.15.0 (كانون الأول 2026)
+
+
+    - `GET /kpi-weights` و`GET /comparison-groups`: الشهر الجاري افتراضًا، وأضيف 422.
+
+    - `KpiWeightSet`: حُدّدت مفاتيح المؤشرات لكل دور، وهي ثابتة. `PUT /kpi-weights` يأخذها كلها، والوزن 0 يوقف المؤشر. `scheduled` أقرب أوزان لم تسرِ بعد.
+
+    - `PUT /comparison-groups`: الدور في مجموعة واحدة، والموظف المذكور باسمه في مجموعة واحدة تسبق مجموعة دوره. الأدوار المضافة لا تُقيَّم ولا تدخل المجموعات.
+
+    - حُدّدت الحقول الإلزامية وما هو للقراءة في المسارين. و`lowest_by_tasks` في `GET /dashboard/executive` عامل الآن.
 
 
     ## تغييرات 4.14.0 (كانون الأول 2026)
@@ -2460,18 +2472,24 @@ paths:
                             description: أوزان مجدولة لم تسرِ بعد
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-      description: 'الصلاحية: `kpi.manage` أو `scores.view`. بلا role_key: كل الأدوار ذات الأوزان (السارية للشهر، ومعها المجدولة للشهر التالي في `scheduled`).'
+        '422': {$ref: '#/components/responses/ValidationError'}
+      description: 'الصلاحية: `kpi.manage` أو `scores.view`. الشهر الجاري افتراضًا. بلا role_key: كل الأدوار ذات الأوزان (السارية للشهر، ومعها أقرب أوزان مجدولة بعده في `scheduled`).
+        دور بلا أوزان (المدير التنفيذي والأدوار المضافة): 422.'
       x-permissions: [kpi.manage, scores.view]
     put:
       tags: [Settings]
       summary: تعديل الأوزان (من الشهر التالي)
       description: 'الصلاحية: `kpi.manage`. المجموع 100 (`weights_must_total_100`)؛ effective_month ≥ الشهر التالي. المجموع ≠ 100: 422 بلا حقل (`weights_must_total_100`
-        في `errors.weights`).'
+        في `errors.weights`). تُرسل كل مؤشرات الدور، كل واحد مرة، والوزن 0 يوقف المؤشر. الحفظ ثانية للشهر نفسه يستبدل المجدول، ولا يغيّر ما جُدول لشهر أبعد.'
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/KpiWeightSet'}
+            schema:
+              allOf:
+              - {$ref: '#/components/schemas/KpiWeightSet'}
+              - type: object
+                required: [role_key, effective_month, weights]
       responses:
         '200':
           description: OK
@@ -2506,13 +2524,16 @@ paths:
                     items: {$ref: '#/components/schemas/ComparisonGroup'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [kpi.manage, scores.view]
-      description: 'الصلاحية: `kpi.manage` أو `scores.view`.'
+      description: 'الصلاحية: `kpi.manage` أو `scores.view`. المجموعات السارية في الشهر، والشهر الجاري افتراضًا.'
     put:
       tags: [Settings]
       summary: تعديل المجموعات ومعامل الوكيل (من الشهر التالي)
-      description: 'الصلاحية: `kpi.manage`. يستبدل كل المجموعات: المجموعة بلا `id` تُنشأ، والغائبة تُحذف من الشهر الساري. `agent_coefficient` بين 0.5 و2
-        بمنزلتين.'
+      description: 'الصلاحية: `kpi.manage`. يستبدل كل المجموعات: المجموعة بلا `id` تُنشأ (و`id` لمجموعة سارية في effective_month أو في الشهر الجاري)، والغائبة تُحذف من الشهر الساري. `agent_coefficient` بين 0.5 و2
+        بمنزلتين، وإن لم يُرسل بقي كما هو (وللجديدة 1). effective_month ≥ الشهر التالي. لكل مجموعة `name` لا يتكرر، ودور أو موظف على الأقل. الدور في مجموعة واحدة،
+        وكذلك الموظف المذكور باسمه؛ ومن ذُكر باسمه يُحسب في مجموعته لا في مجموعة دوره. دور خارج كل المجموعات مقبول: بلا ترتيب ولا ترشيح. الموظف الجديد حسابه فعّال
+        ودوره ذو أوزان.'
       requestBody:
         required: true
         content:
@@ -10145,22 +10166,39 @@ components:
             type: object
             properties:
               kpi_key: {type: string, example: confirmed_visits}
-              label: {type: string}
+              label: {type: string, description: للقراءة}
               weight: {type: integer, minimum: 0, maximum: 100}
-      description: يسري من effective_month (الشهر التالي على الأقل)
+            required: [kpi_key, weight]
+      description: |-
+        يسري من effective_month (الشهر التالي على الأقل). مؤشرات كل دور ثابتة، والمدير التنفيذي والأدوار المضافة بلا مؤشرات:
+        - `rep`: confirmed_visits, planned_visits, attendance, supervisor_rating, reports_on_time
+        - `supervisor`: reps_performance, daily_reports_review, governorates_coverage, reps_visit_quality, tasks_on_time, reports_on_time
+        - `scientific_manager`: visit_plan, target_categories, product_plan, all_reps_performance, tasks_on_time, reports_on_time
+        - `sales_manager`: sales, collection, new_customers, repeat_orders, own_visits, report_quality, commitment
+        - `agent`: sales_target, payments_on_time, active_customers, repeat_orders
+        - `logistics`: count_accuracy, items_availability, warehouse_damage, expired_in_warehouse, tasks_on_time, reports_on_time
+        - `warehouse_worker`: tasks_on_time, operations_accuracy
+        - `accounting`: manual_rating, reports_on_time, tasks_on_time
+        - `monitoring`: flag_handling_speed, flag_closing_rate, fewer_repeated_errors, manual_rating, reports_on_time
+        - `legal`: document_renewal, response_speed, dispute_handling, manual_rating, reports_on_time
+        - `it`: device_requests, security_events, tasks_on_time, manual_rating, reports_on_time
     ComparisonGroup:
       type: object
       properties:
         id: {type: integer}
         name: {type: string, example: الإداريون}
-        effective_month: {$ref: '#/components/schemas/Month'}
+        effective_month:
+          type: string
+          allOf:
+          - {$ref: '#/components/schemas/Month'}
+          description: للقراءة
         role_keys:
           type: array
           items: {type: string}
         user_ids:
           type: array
           items: {type: integer}
-        agent_coefficient: {type: number, example: 1, description: معامل تقييس الوكيل, minimum: 0.5, maximum: 2, multipleOf: 0.01}
+        agent_coefficient: {type: number, example: 1, description: معامل تقييس الوكيل الذي يُضرب به مجموع نقاطه في مقارنة المجموعة, minimum: 0.5, maximum: 2, multipleOf: 0.01}
         users:
           type: array
           items: {$ref: '#/components/schemas/UserRef'}
@@ -12138,6 +12176,7 @@ components:
               on_time_pct: {type: number}
         lowest_by_tasks:
           type: array
+          description: الأدنى `completion_pct` في كل مجموعة مقارنة ممن لهم مهام مستحقة في الشهر، والمتعادلون كلهم
           items:
             type: object
             properties:

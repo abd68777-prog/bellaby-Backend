@@ -4,6 +4,7 @@ namespace App\Support\Dashboards;
 
 use App\Enums\TaskStatus;
 use App\Enums\TaskSubmissionDecision;
+use App\Models\ComparisonGroupSet;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\BusinessCalendar;
@@ -48,5 +49,39 @@ final readonly class TaskCompletion
                 ];
             })
             ->all());
+    }
+
+    /**
+     * Who completed the least in each comparison group of the month, all of
+     * them when several did.
+     *
+     * @param  list<array{user: array{id: int, name: string}, approved: int, due: int, completion_pct: float, on_time_pct: float}>  $rows  From `byEmployee`.
+     * @return list<array{group: array{id: int, name: string}, user: array{id: int, name: string}, completion_pct: float}>
+     */
+    public function lowestByGroup(array $rows, string $month): array
+    {
+        $groups = ComparisonGroupSet::inForce($month);
+
+        if ($groups === null || $rows === []) {
+            return [];
+        }
+
+        $users = User::query()->with('roles')->findMany(array_column(array_column($rows, 'user'), 'id'))->keyBy('id');
+        $byGroup = collect($rows)->groupBy(fn (array $row): int => $groups->groupOf($users[$row['user']['id']])->id ?? 0);
+        $lowest = [];
+
+        foreach ($groups->versions as $group) {
+            $members = $byGroup->get($group->id, collect());
+
+            foreach ($members->where('completion_pct', $members->min('completion_pct')) as $row) {
+                $lowest[] = [
+                    'group' => ['id' => $group->comparison_group_id, 'name' => $group->name],
+                    'user' => $row['user'],
+                    'completion_pct' => $row['completion_pct'],
+                ];
+            }
+        }
+
+        return $lowest;
     }
 }

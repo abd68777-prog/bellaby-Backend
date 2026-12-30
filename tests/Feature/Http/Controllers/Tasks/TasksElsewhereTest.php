@@ -144,8 +144,29 @@ class TasksElsewhereTest extends TaskTestCase
             ->assertJsonPath('data.task_completion', [
                 ['user' => ['id' => $this->rep->id, 'name' => 'سامر'], 'approved' => 2, 'due' => 4, 'completion_pct' => 50, 'on_time_pct' => 25],
                 ['user' => ['id' => $this->otherRep->id, 'name' => 'هدى'], 'approved' => 0, 'due' => 1, 'completion_pct' => 0, 'on_time_pct' => 0],
-            ])
-            ->assertJsonPath('data.lowest_by_tasks', []);
+            ]);
+    }
+
+    public function test_the_executives_board_names_the_lowest_of_each_comparison_group(): void
+    {
+        [$logistics, $worker, $it] = [$this->person(SystemRole::Logistics, 'آدم'), $this->person(SystemRole::WarehouseWorker, 'باسم'), $this->person(SystemRole::It, 'جاد')];
+        $this->approved('2027-03-08 09:00:00', '2027-03-08 09:00:00');
+        $this->task(['assignee_id' => $this->otherRep->id]);
+        $this->task(['assignee_id' => $logistics->id]);
+        $this->task(['assignee_id' => $worker->id]);
+        $this->task(['assignee_id' => $it->id, 'status' => TaskStatus::Approved]);
+        // Not rated, so compared with nobody.
+        $this->task(['assignee_id' => $this->executive->id]);
+        $this->signIn($this->executive);
+
+        $lowest = $this->getJson('/api/v1/dashboard/executive?month=2027-03')->assertOk()->json('data.lowest_by_tasks');
+
+        $this->assertEquals([
+            ['المندوبون', $this->otherRep->id, 0],
+            ['الإداريون', $logistics->id, 0],
+            ['الإداريون', $worker->id, 0],
+        ], array_map(fn (array $row): array => [$row['group']['name'], $row['user']['id'], $row['completion_pct']], $lowest));
+        $this->getJson('/api/v1/dashboard/executive?month=2027-02')->assertOk()->assertJsonPath('data.lowest_by_tasks', []);
     }
 
     private function approved(string $dueAt, string $sentAt): Task

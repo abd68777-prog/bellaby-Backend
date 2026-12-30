@@ -46,4 +46,15 @@ enum SystemRole: string
     {
         return $this === self::Rep ? UserType::Rep : UserType::Web;
     }
+
+    /**
+     * The roles with a monthly score: all but the executive's. A role added
+     * later has none.
+     *
+     * @return list<self>
+     */
+    public static function rated(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $role): bool => Kpi::of($role) !== []));
+    }
 }

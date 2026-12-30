@@ -5,7 +5,6 @@ namespace App\Actions;
 use App\Enums\AuditAction;
 use App\Models\Governorate;
 use App\Support\BusinessCalendar;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 final readonly class SaveGovernorate
@@ -45,7 +44,7 @@ final readonly class SaveGovernorate
             $governorate->audited(AuditAction::GovernorateUpdate, fn () => $governorate->update($changes));
 
             if ($changed->isDirty('region_id')) {
-                $this->countIn($governorate, $this->nextMonth());
+                $this->countIn($governorate, $this->calendar->nextMonth());
             }
         });
     }
@@ -56,10 +55,5 @@ final readonly class SaveGovernorate
             ['governorate_id' => $governorate->id, 'effective_month' => $month],
             ['region_id' => $governorate->region_id],
         );
-    }
-
-    private function nextMonth(): string
-    {
-        return CarbonImmutable::parse($this->calendar->currentMonth().'-01')->addMonth()->format('Y-m');
     }
 }
