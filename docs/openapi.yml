@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.16.0
+  version: 4.17.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,23 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.17.0 (كانون الأول 2026)
+
+
+    - مسارات `/plans` عاملة. `source_report_id` قد يكون null (خطة بلا تقرير).
+
+    - `POST /plans/{department}/{month}/revisions`: حُدّدت أبعاد كل مقياس، وأضيف 404 (لا خطة) و422 (انتهى الشهر، أو سطر مكرّر أو متداخل، أو لا تغيير).
+
+    - قرار التعديل: اعتماده بعد إغلاق الشهر 409 `month_closed`، ورفضه يبقى ممكنًا.
+
+    - `pending_revision.targets` القائمة كاملة بعد التعديل، والمحذوف فيها بهدف 0.
+
+    - `has_plan` والأهداف في لوحتي المبيعات والمكتب العلمي، و`item_targets` و`agent_targets` في `GET /dashboard/executive`، ومؤشرات الخطة في `GET /scores` عاملة الآن.
+    `target` بقيمة null حين لا تضع الخطة هدفًا على مستوى الفلتر.
+
+    - `PendingDecision`: `meta` في `PLAN_REVISION` هو `department` و`month`.
 
 
     ## تغييرات 4.16.0 (كانون الأول 2026)
@@ -7480,20 +7497,23 @@ paths:
                   data: {$ref: '#/components/schemas/MonthlyPlan'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationError'}
         '409':
           description: revision_pending
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
-      description: 'الصلاحية: `plans.view`. السطور بـ row_id للمعدّل، وبلا row_id للمضاف؛ الحذف بـ target = 0. الترتيب مطابق لـ targets. تعديل معلّق: 409
-        `revision_pending`.'
+      description: 'الصلاحية: `plans.view` لقسم المستخدم. السطور بـ row_id للمعدّل (لا يتغيّر إلا هدفه)، وبلا row_id للمضاف؛ الحذف بـ target = 0، وما لا يُرسل يبقى.
+        ترتيب `pending_revision.targets` مطابق لـ targets، وبعدها ما لم يُرسل. الطلب حتى نهاية الشهر نفسه، وبعدها 422. لا سطر مكرّر، ولا سطر عام مع جزء منه:
+        نوع جهة بلا اختصاص مع سطر له باختصاص، أو زيارات المدير بلا منطقة مع سطر بمنطقة. تعديل معلّق: 409 `revision_pending`.'
       x-permissions: [plans.view]
   /plans/{department}/{month}/revisions/{id}/decision:
     post:
       tags: [Periodic Reports & Plans]
       summary: اعتماد تعديل الخطة أو رفضه
-      description: 'الصلاحية: `plans.approve`. السبب إلزامي للرفض، ويصل رئيس القسم إشعار `plan_revision_decided`. المرفوض يبقى في `revisions_history`.'
+      description: 'الصلاحية: `plans.approve`. السبب إلزامي للرفض، ويصل رئيس القسم إشعار `plan_revision_decided`. المرفوض يبقى في `revisions_history`.
+        بعد إغلاق الشهر لا يُعتمد (409 `month_closed`) ويمكن رفضه. من يقرّر بتفويض لا يقرّر في طلبه: 403 `self_decision_forbidden`.'
       parameters:
       - name: department
         in: path
@@ -7530,13 +7550,13 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationError'}
         '409':
-          description: قرار آخر وصل أولًا (already_decided) أو الحالة لا تسمح (invalid_status)
+          description: قرار آخر وصل أولًا (already_decided)، أو اعتماد بعد إغلاق الشهر (month_closed)
           content:
             application/json:
               schema:
                 oneOf:
                 - {$ref: '#/components/schemas/ConflictDecided'}
-                - {$ref: '#/components/schemas/ConflictStatus'}
+                - {$ref: '#/components/schemas/Error'}
       x-permissions: [plans.approve]
   /scores:
     get:
@@ -11756,7 +11776,9 @@ components:
           - {$ref: '#/components/schemas/ListEntry'}
           nullable: true
         row_id: {type: integer, description: معرّف ثابت للسطر عبر النسخ (للمقارنة بين الخطة والتعديل)}
-      description: أهداف المكتب العلمي والمبيعات بحقول محددة؛ الفعلي يُحسب آليًا
+      description: 'أهداف المكتب العلمي والمبيعات بحقول محددة؛ الفعلي يُحسب آليًا. أبعاد كل metric (وغيرها null): VISITS بلا أبعاد؛ CATEGORY_VISITS نوع الجهة
+        والاختصاص اختياري؛ ITEM_DISCUSSIONS وITEM_SALES_VALUE منتج؛ ITEM_SAMPLES عينة؛ SALES_VALUE وNEW_CUSTOMERS وكيل ومنطقة؛ MANAGER_VISITS المنطقة اختيارية.
+        الهدف عدد صحيح إلا في القيمة. `actual` بقيمة null لما لا يُسجَّل بعد.'
     PeriodicReport:
       type: object
       properties:
@@ -12007,7 +12029,7 @@ components:
         status:
           type: string
           enum: [APPROVED, REVISION_PENDING]
-        source_report_id: {type: integer}
+        source_report_id: {type: integer, nullable: true}
         targets:
           type: array
           items: {$ref: '#/components/schemas/PlanTarget'}
@@ -12032,6 +12054,7 @@ components:
             targets:
               type: array
               items: {$ref: '#/components/schemas/PlanTarget'}
+              description: القائمة كاملة بعد التعديل؛ المرسَل أولًا بترتيبه، والمحذوف بهدف 0
             requested_by: {$ref: '#/components/schemas/UserRef'}
             requested_at: {type: string, format: date-time}
           nullable: true
@@ -12312,7 +12335,7 @@ components:
         waiting_since: {type: string, format: date-time}
         delegable: {type: boolean}
         screen: {type: string, example: W16, description: رمز شاشة القرار (W16 · M08 · I21 …)}
-        meta: {type: object, additionalProperties: true, description: 'حقول خفيفة بحسب النوع (STOCK_COUNT: location, differences_count؛ EMPLOYEE_OF_MONTH: month, kind, group_id؛ MANUAL_RATING: user_id, month)'}
+        meta: {type: object, additionalProperties: true, description: 'حقول خفيفة بحسب النوع (STOCK_COUNT: location, differences_count؛ EMPLOYEE_OF_MONTH: month, kind, group_id؛ MANUAL_RATING: user_id, month؛ PLAN_REVISION: department, month)'}
         due_at: {type: string, format: date-time, nullable: true, description: نهاية المهلة إن وُجدت}
     DashboardSummary:
       oneOf:
@@ -13137,7 +13160,7 @@ components:
           enum: [sales_manager]
         month: {$ref: '#/components/schemas/Month'}
         is_final: {type: boolean, description: false = أرقام الشهر مبدئية}
-        has_plan: {type: boolean}
+        has_plan: {type: boolean, description: للقسم خطة معتمدة في الشهر}
         sales_value:
           type: object
           properties:
@@ -13175,7 +13198,7 @@ components:
           enum: [scientific_manager]
         month: {$ref: '#/components/schemas/Month'}
         is_final: {type: boolean}
-        has_plan: {type: boolean}
+        has_plan: {type: boolean, description: للقسم خطة معتمدة في الشهر}
         visits:
           type: object
           properties:

@@ -3,16 +3,20 @@
 namespace App\Support\Dashboards;
 
 /**
- * A figure against its target in the month's plan. No plan exists before BE-45,
- * so there is no target yet.
+ * A figure against its target in the month's plan.
  */
 final class Target
 {
     /**
-     * @return array{target: null, actual: int|float|null, achievement_pct: null}
+     * @param  ?float  $target  Null when no plan sets one.
+     * @return array{target: ?float, actual: int|float|null, achievement_pct: ?float}
      */
-    public static function none(int|float|null $actual = null): array
+    public static function of(?float $target, int|float|null $actual): array
     {
-        return ['target' => null, 'actual' => $actual, 'achievement_pct' => null];
+        return [
+            'target' => $target,
+            'actual' => $actual,
+            'achievement_pct' => $target > 0 && $actual !== null ? round($actual / $target * 100, 2) : null,
+        ];
     }
 }

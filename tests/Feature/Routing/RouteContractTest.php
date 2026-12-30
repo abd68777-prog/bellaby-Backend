@@ -33,7 +33,7 @@ class RouteContractTest extends TestCase
             [$method, $path] = explode(' ', $operation);
 
             // A month in the path is written as one.
-            $url = str_replace('{}', '1', preg_replace('~^(/month-\w+)/\{}~', '$1/2027-01', $path));
+            $url = str_replace('{}', '1', preg_replace('~^(/month-\w+|/plans/\{})/\{}~', '$1/2027-01', $path));
             $route = Route::getRoutes()->match(Request::create("/api/v1{$url}", $method));
 
             $this->assertSame($path, $this->pathOf($route), $operation);

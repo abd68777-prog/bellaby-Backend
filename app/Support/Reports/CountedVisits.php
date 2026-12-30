@@ -19,8 +19,17 @@ final readonly class CountedVisits
      */
     public static function of(User $viewer, ReportCriteria $criteria): Builder
     {
+        return self::ofEveryone($criteria)->visibleTo($viewer);
+    }
+
+    /**
+     * Whoever asks, such as for a plan or a score.
+     *
+     * @return Builder<Visit>
+     */
+    public static function ofEveryone(ReportCriteria $criteria): Builder
+    {
         $visits = Visit::query()
-            ->visibleTo($viewer)
             ->whereNotNull('visits.ended_at')
             ->where('visits.verification_status', '!=', VisitVerification::Rejected)
             ->when($criteria->repId !== null, fn (Builder $query) => $query->where('visits.rep_id', $criteria->repId))
