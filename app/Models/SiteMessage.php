@@ -41,6 +41,8 @@ class SiteMessage extends Model
 
     public const string VIEW = 'site_messages.view';
 
+    public const string HANDLE = 'site_messages.handle';
+
     public const string VIEW_COMPLAINTS = 'complaints.view';
 
     public $timestamps = false;

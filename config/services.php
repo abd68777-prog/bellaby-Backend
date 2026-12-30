@@ -46,6 +46,15 @@ return [
         'language' => env('LIGHTOTP_LANGUAGE', 'ar'),
     ],
 
+    /*
+    | Cloudflare Turnstile keeps automated messages out of the website's contact
+    | form. Without the key every message is let through.
+    */
+    'turnstile' => [
+        'url' => env('TURNSTILE_URL', 'https://challenges.cloudflare.com/turnstile/v0/siteverify'),
+        'secret_key' => env('TURNSTILE_SECRET_KEY'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

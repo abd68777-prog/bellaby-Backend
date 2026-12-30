@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Website;
 
-use App\Enums\ItemType;
 use App\Enums\SitePageSlug;
 use App\Enums\SiteSectionType;
 use App\Enums\UploadPurpose;
@@ -118,7 +117,7 @@ class UpdateSitePageRequest extends FormRequest
         $ids = $this->input('featured_item_ids') ?? [];
         $allowed = Item::query()
             ->whereKey($ids)
-            ->where(['type' => ItemType::Product, 'is_active' => true, 'show_on_site' => true])
+            ->onSite()
             ->pluck('id')
             ->merge($page->featuredItems()->pluck('items.id'))
             ->all();
