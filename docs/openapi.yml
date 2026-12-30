@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.23.0
+  version: 4.24.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,16 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.24.0 (كانون الأول 2026)
+
+
+    - مسارات `/site` عاملة. الحفظ يظهر في الموقع العام فورًا.
+
+    - `PUT /site/pages/{slug}` يأخذ `SitePageInput`: الصفحة كاملة، وما لا يُرسل يُحذف. الصور بـ `{upload_id}`، وروابط الأزرار http وhttps وmailto وtel ومسارات الموقع وحدها. وأضيف 404 لصفحة غير معروفة.
+
+    - `GET /site/messages`: `sort` بـ `new_first` (الافتراضي) أو `created_at`، و422 لمرشّح غير صحيح.
 
 
     ## تغييرات 4.23.0 (كانون الأول 2026)
@@ -8811,12 +8821,13 @@ paths:
                   data: {$ref: '#/components/schemas/SitePage'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
       x-permissions: [site.manage]
       description: 'الصلاحية: `site.manage`.'
     put:
       tags: [Website]
       summary: تعديل صفحة (IT)
-      description: 'الصلاحية: `site.manage`.'
+      description: 'الصلاحية: `site.manage`. يأخذ الصفحة كاملة ويظهر الحفظ في الموقع فورًا: ما لا يُرسل من أقسام وصور ومنتجات يُحذف. `slug` و`updated_at` في الجسم يُتجاهلان. حفظ المحتوى نفسه لا يغيّر `updated_at`.'
       parameters:
       - name: slug
         in: path
@@ -8828,7 +8839,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/SitePage'}
+            schema: {$ref: '#/components/schemas/SitePageInput'}
       responses:
         '200':
           description: OK
@@ -8840,6 +8851,7 @@ paths:
                   data: {$ref: '#/components/schemas/SitePage'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [site.manage]
   /site/messages:
@@ -8847,7 +8859,7 @@ paths:
       tags: [Website]
       summary: رسائل الموقع
       description: 'الصلاحية: `site_messages.view` أو `complaints.view`. `site_messages.view` يرى كل الأنواع، و`complaints.view` يحصر الخادم نتيجته على
-        COMPLAINT. `sort` الافتراضي: NEW أولًا ثم الأحدث. `q` في الاسم والهاتف والنص.'
+        COMPLAINT. فلترة نوع آخر معه قائمة فارغة. `sort`: `new_first` (الافتراضي، بلا `-`): NEW أولًا ثم الأحدث، أو `created_at` بالاتجاهين. `q` في الاسم والهاتف والنص.'
       parameters:
       - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/PerPage'}
@@ -8880,12 +8892,13 @@ paths:
                       items: {$ref: '#/components/schemas/SiteMessage'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [site_messages.view, complaints.view]
   /site/messages/{id}/handle:
     post:
       tags: [Website]
       summary: تعليم «عولجت» بملاحظة
-      description: 'الصلاحية: `site_messages.handle`.'
+      description: 'الصلاحية: `site_messages.handle`، لكل الأنواع. لا رجعة عنها ولا تعديل للملاحظة.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -8895,7 +8908,7 @@ paths:
             schema:
               type: object
               properties:
-                note: {type: string}
+                note: {type: string, maxLength: 1000}
               required: [note]
       responses:
         '200':
@@ -12773,6 +12786,67 @@ components:
         seo_title: {type: string, nullable: true}
         seo_description: {type: string, nullable: true}
         updated_at: {type: string, format: date-time, readOnly: true}
+    SitePageInput:
+      type: object
+      properties:
+        title: {type: string, maxLength: 200}
+        sections:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            required: [type]
+            properties:
+              id: {type: string, maxLength: 50, nullable: true, description: لا يتكرر في الصفحة. غيابه = يولّده الخادم}
+              type:
+                type: string
+                enum: [hero, text, image_text, products, cta, stats]
+              title: {type: string, maxLength: 200, nullable: true}
+              body: {type: string, maxLength: 10000, nullable: true, description: نص (Markdown خفيف)}
+              image:
+                type: object
+                nullable: true
+                required: [upload_id]
+                properties:
+                  upload_id: {type: string, format: uuid}
+              button:
+                type: object
+                nullable: true
+                required: [label, href]
+                properties:
+                  label: {type: string, maxLength: 100}
+                  href: {type: string, maxLength: 500, description: 'http أو https أو mailto أو tel، أو مسار في الموقع يبدأ بـ / أو #'}
+              items:
+                type: array
+                nullable: true
+                maxItems: 12
+                items:
+                  type: object
+                  required: [label, value]
+                  properties:
+                    label: {type: string, maxLength: 100}
+                    value: {type: string, maxLength: 100}
+                description: لـ stats وحده
+              order: {type: integer, nullable: true, description: غيابه = ترتيب الإرسال. ويعود مرقّمًا من 1}
+        featured_item_ids:
+          type: array
+          nullable: true
+          maxItems: 12
+          items: {type: integer}
+          description: منتجات فعّالة بعلامة show_on_site. وما اختير من قبل ثم أُخفي يُقبل
+        images:
+          type: array
+          nullable: true
+          maxItems: 20
+          items:
+            type: object
+            required: [upload_id]
+            properties:
+              upload_id: {type: string, format: uuid}
+          description: رفع المستخدم بغرض site_image، أو صورة في الصفحة من قبل
+        seo_title: {type: string, maxLength: 200, nullable: true}
+        seo_description: {type: string, maxLength: 500, nullable: true}
+      required: [title, sections]
     SiteMessage:
       type: object
       properties:
