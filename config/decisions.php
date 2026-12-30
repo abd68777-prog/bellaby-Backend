@@ -6,6 +6,7 @@ use App\Support\PendingDecisions\DamageReportDecisions;
 use App\Support\PendingDecisions\DeliveryCancelDecisions;
 use App\Support\PendingDecisions\DeliveryWriteOffDecisions;
 use App\Support\PendingDecisions\DeviceChangeDecisions;
+use App\Support\PendingDecisions\InvestigationDecisions;
 use App\Support\PendingDecisions\LeaveDecisions;
 use App\Support\PendingDecisions\ManualRatingDecisions;
 use App\Support\PendingDecisions\MonthWinnerDecisions;
@@ -44,6 +45,7 @@ return [
         OverdueTaskDecisions::class,
         ManualRatingDecisions::class,
         MonthWinnerDecisions::class,
+        InvestigationDecisions::class,
     ],
 
 ];

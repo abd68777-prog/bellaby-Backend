@@ -14,7 +14,6 @@ use App\Enums\VisitVerification;
 use App\Exceptions\ApiException;
 use App\Http\Resources\UserRefResource;
 use App\Models\Flag;
-use App\Models\Investigation;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitPoint;
@@ -26,13 +25,15 @@ use Illuminate\Validation\ValidationException;
  */
 final readonly class DecideFlag
 {
+    public function __construct(private HandleInvestigation $investigations) {}
+
     /**
      * @param  Flag  $flag  As the user found it.
      * @param  FlagStatus  $decision  Cleared, Confirmed or Escalated.
      * @param  ?string  $investigationTitle  Of the file that escalating opens.
      *
      * @throws ApiException When it is no longer open.
-     * @throws ValidationException When a flag of its kind is not decided so.
+     * @throws ValidationException When a flag of its kind is not decided so, or no file is opened about its subject.
      */
     public function handle(User $user, Flag $flag, FlagStatus $decision, ?string $note, ?string $investigationTitle): Flag
     {
@@ -68,7 +69,7 @@ final readonly class DecideFlag
             ]));
 
             if ($decision === FlagStatus::Escalated) {
-                $this->openInvestigation($user, $flag, (string) $investigationTitle);
+                $this->investigations->open($user, $flag->subject, (string) $investigationTitle, flag: $flag);
             }
 
             if ($point !== null && $flag->type === FlagType::NewVisitPoint) {
@@ -96,17 +97,6 @@ final readonly class DecideFlag
         if ($refusal !== null) {
             throw ValidationException::withMessages(['decision' => __($refusal)]);
         }
-    }
-
-    private function openInvestigation(User $user, Flag $flag, string $title): void
-    {
-        $investigation = Investigation::query()->create([
-            'subject_user_id' => $flag->subject_user_id,
-            'opened_from_flag_id' => $flag->id,
-            'title' => $title,
-            'opened_by' => $user->id,
-        ]);
-        $investigation->recordAudit(AuditAction::InvestigationCreate, after: $investigation->auditSnapshot());
     }
 
     /**

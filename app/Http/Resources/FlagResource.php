@@ -43,7 +43,7 @@ class FlagResource extends JsonResource
             'closed_by' => $this->closer === null ? null : new UserRefResource($this->closer),
             'closed_at' => $this->closed_at?->toIso8601ZuluString(),
             'note' => $this->note,
-            'investigation_id' => self::seesInvestigations($request->user()) ? $this->investigation?->id : null,
+            'investigation_id' => $this->seesInvestigation($request->user()) ? $this->investigation?->id : null,
             'handling_work_hours' => $this->resource->handlingWorkHours(),
             'due_at' => $this->due_at?->toIso8601ZuluString(),
             // Handling flags is not delegated.
@@ -53,7 +53,15 @@ class FlagResource extends JsonResource
     }
 
     /**
-     * That there is a file is told only to those who may know of the files.
+     * That there is a file is told only to those who may know of the files, and
+     * not to the one it is about.
+     */
+    private function seesInvestigation(User $viewer): bool
+    {
+        return $this->subject_user_id !== $viewer->id && self::seesInvestigations($viewer);
+    }
+
+    /**
      * Asked once for the whole list, as a check may look for a delegation.
      */
     private static function seesInvestigations(User $viewer): bool

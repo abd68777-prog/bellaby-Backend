@@ -18,4 +18,27 @@ enum InvestigationStatus: string
     case AwaitingDecision = 'AWAITING_DECISION';
     case Decided = 'DECIDED';
     case ClosedNoViolation = 'CLOSED_NO_VIOLATION';
+
+    /**
+     * The stage at which the proposed action goes up for the decision.
+     */
+    public const int LAST_STAGE = 7;
+
+    /**
+     * @param  int  $stage  From 1 to 7.
+     */
+    public static function atStage(int $stage): self
+    {
+        return self::from("STAGE_{$stage}");
+    }
+
+    /**
+     * The files that monitoring still works on.
+     *
+     * @return list<self>
+     */
+    public static function inProgress(): array
+    {
+        return array_map(self::atStage(...), range(1, self::LAST_STAGE));
+    }
 }

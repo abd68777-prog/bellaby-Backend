@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.20.0
+  version: 4.21.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,20 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.21.0 (كانون الأول 2026)
+
+
+    - مسارات `/investigations` عاملة، والملف المرفوع للقرار في «بانتظار قراري» (S15).
+
+    - `complete-stage` يأخذ `stage` إلزاميًا، وهو رقم المرحلة التي يكملها المستخدم. إن لم تكن الحالية 409، فلا تكتمل مرحلتان بضغطتين.
+
+    - لا يُفتح ملف عمّن يفتحه ولا عمّن يملك `investigations.decide` (422، وكذلك تصعيد علامته). ومن فُتح عنه ملف لا يراه ولا يديره ولو ملك الصلاحية (404)، ولا يرى رقمه في علاماته وخصوماته ولا عنوانه في سجل الاطلاع.
+
+    - `POST /investigations/{id}/decision`: مع `deduction` يلزم `amount` و`reason`، ولا خصم من حساب وكيل (422). وقيمة الخصم لمن يملك `deductions.view`، ولغيره `deduction_id` وحده.
+
+    - قائمة الملفات: `sort` بـ `created_at`، و422 لمرشّح غير صحيح. وحدود أطوال النصوص مبيّنة في كل طلب.
 
 
     ## تغييرات 4.20.0 (كانون الأول 2026)
@@ -6418,7 +6432,7 @@ paths:
     get:
       tags: [Monitoring]
       summary: ملفات التحقيق (سرية)
-      description: 'الصلاحية: `investigations.view`. فتح القائمة لا يُسجَّل اطلاعًا؛ فتح الملف يُسجَّل. الترتيب الافتراضي `-created_at`.'
+      description: 'الصلاحية: `investigations.view`. فتح القائمة لا يُسجَّل اطلاعًا؛ فتح الملف يُسجَّل. البحث `q` في العنوان واسم صاحب الملف، و`user_id` صاحب الملف. الترتيب بـ `created_at`، والافتراضي `-created_at`. لا يظهر لأحد ملف عن نفسه.'
       parameters:
       - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/PerPage'}
@@ -6432,6 +6446,7 @@ paths:
         description: حالة أو أكثر؛ `IN_PROGRESS` = المراحل 1 إلى 7
       - {$ref: '#/components/parameters/Q'}
       - {$ref: '#/components/parameters/UserId'}
+      - {$ref: '#/components/parameters/Sort'}
       responses:
         '200':
           description: OK
@@ -6447,11 +6462,12 @@ paths:
                       items: {$ref: '#/components/schemas/Investigation'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [investigations.view]
     post:
       tags: [Monitoring]
       summary: فتح ملف مباشرة
-      description: 'الصلاحية: `investigations.manage`. `description` يُحفظ في الملف ويصير ملخصًا مبدئيًا للمرحلة 1. الفتح من علامة يكون بقرار ESCALATED
+      description: 'الصلاحية: `investigations.manage`. `description` يُحفظ في الملف، وتعرضه الواجهة ملخصًا مبدئيًا للمرحلة 1. صاحب الملف أي حساب، عدا من يفتحه ومن يملك `investigations.decide` (422). الفتح من علامة يكون بقرار ESCALATED
         على العلامة وحده (لا مسار مستقل).'
       requestBody:
         required: true
@@ -6461,8 +6477,8 @@ paths:
               type: object
               properties:
                 subject_user_id: {type: integer}
-                title: {type: string}
-                description: {type: string}
+                title: {type: string, maxLength: 200}
+                description: {type: string, maxLength: 5000, nullable: true}
               required: [subject_user_id, title]
       responses:
         '201':
@@ -6481,7 +6497,7 @@ paths:
     get:
       tags: [Monitoring]
       summary: ملف تحقيق (يُسجَّل الاطلاع)
-      description: 'الصلاحية: `investigations.view`.'
+      description: 'الصلاحية: `investigations.view`. 404 لمن فُتح الملف عنه، وكذلك في عمليات الملف كلها.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       responses:
@@ -6501,8 +6517,8 @@ paths:
     post:
       tags: [Monitoring]
       summary: إكمال المرحلة الحالية (1–6)
-      description: 'الصلاحية: `investigations.manage`. المراحل 1 إلى 6؛ المرحلة 7 (اقتراح الإجراء) تُكمل بـ submit-for-decision وحده. لا قفز: مرحلة غير
-        الحالية 409 `invalid_status`. المرفقات معرّفات رفع بغرض investigation_attachment.'
+      description: 'الصلاحية: `investigations.manage`. المراحل 1 إلى 6؛ المرحلة 7 (اقتراح الإجراء) تُكمل بـ submit-for-decision وحده. لا قفز ولا
+        تعديل لمرحلة مكتملة: `stage` غير الحالية 409 `invalid_status`. المرفقات معرّفات رفع بغرض investigation_attachment، والملف المرفوع لمرحلة واحدة. حقل يخص مرحلة أخرى 422.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -6512,32 +6528,40 @@ paths:
             schema:
               type: object
               properties:
+                stage: {type: integer, minimum: 1, maximum: 6, description: رقم المرحلة التي تُكمَل}
                 summary: {type: string, maxLength: 5000}
                 attachments:
                   type: array
+                  nullable: true
+                  maxItems: 10
                   items: {type: string, format: uuid}
                 fields:
                   type: object
+                  nullable: true
                   description: 'حقول اختيارية بحسب المرحلة: 3 {parties: [{name, role}]} · 4 {hearings: [{person, at, statement}]} · 5 {root_cause}. باقي
                     المراحل ملخص ومرفقات فقط'
                   properties:
                     parties:
                       type: array
+                      maxItems: 100
                       items:
                         type: object
                         properties:
-                          name: {type: string}
-                          role: {type: string}
+                          name: {type: string, maxLength: 200}
+                          role: {type: string, maxLength: 200, nullable: true}
+                        required: [name]
                     hearings:
                       type: array
+                      maxItems: 100
                       items:
                         type: object
                         properties:
-                          person: {type: string}
-                          at: {type: string, format: date}
-                          statement: {type: string}
-                    root_cause: {type: string}
-              required: [summary]
+                          person: {type: string, maxLength: 200}
+                          at: {type: string, format: date, nullable: true}
+                          statement: {type: string, maxLength: 5000, nullable: true}
+                        required: [person]
+                    root_cause: {type: string, maxLength: 5000}
+              required: [stage, summary]
       responses:
         '200':
           description: OK
@@ -6561,7 +6585,7 @@ paths:
     post:
       tags: [Monitoring]
       summary: إغلاق «لا مخالفة»
-      description: 'الصلاحية: `investigations.manage`.'
+      description: 'الصلاحية: `investigations.manage`. من أي مرحلة (1 إلى 7)، لا بعد الرفع للقرار.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -6596,7 +6620,7 @@ paths:
     post:
       tags: [Monitoring]
       summary: رفع للقرار بالتصنيف والإجراء
-      description: 'الصلاحية: `investigations.manage`.'
+      description: 'الصلاحية: `investigations.manage`. من المرحلة 7 وحدها، فيكملها: تظهر في `stages` وملخصها `proposed_action`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -6607,7 +6631,7 @@ paths:
               type: object
               properties:
                 classification: {$ref: '#/components/schemas/Classification'}
-                proposed_action: {type: string}
+                proposed_action: {type: string, maxLength: 5000}
               required: [classification, proposed_action]
       responses:
         '200':
@@ -6632,7 +6656,7 @@ paths:
     post:
       tags: [Monitoring]
       summary: قرار المدير التنفيذي (لا تفويض)
-      description: 'الصلاحية: `investigations.decide`. مع `deduction` يُنشأ خصم بمصدر INVESTIGATION في شهر القرار، ويعود كاملًا في `decision.deduction`.'
+      description: 'الصلاحية: `investigations.decide`. مع `deduction` يُنشأ خصم بمصدر INVESTIGATION في شهر القرار، ويعود كاملًا في `decision.deduction`. يقرأ الموظف سبب الخصم، ولا يقرأ نص القرار. القرار نهائي. لا خصم من حساب وكيل (422).'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -6642,12 +6666,13 @@ paths:
             schema:
               type: object
               properties:
-                text: {type: string}
+                text: {type: string, maxLength: 5000}
                 deduction:
                   type: object
                   properties:
                     amount: {$ref: '#/components/schemas/Money'}
-                    reason: {type: string}
+                    reason: {type: string, maxLength: 1000}
+                  required: [amount, reason]
                   nullable: true
               required: [text]
       responses:
@@ -9382,7 +9407,7 @@ paths:
                           entity_id: {type: integer}
                           viewed_at: {type: string, format: date-time}
                           id: {type: integer}
-                          entity_title: {type: string, nullable: true, description: 'فارغ لمن لا يملك صلاحية الملف نفسه: `investigations.view` أو `disputes.view` أو `legal.view` أو `contracts.manage`'}
+                          entity_title: {type: string, nullable: true, description: 'فارغ لمن فُتح ملف التحقيق عنه، ولمن لا يملك صلاحية الملف نفسه: `investigations.view` أو `disputes.view` أو `legal.view` أو `contracts.manage`'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/ValidationError'}
@@ -11259,7 +11284,7 @@ components:
           nullable: true
         closed_at: {type: string, format: date-time, nullable: true}
         note: {type: string, nullable: true}
-        investigation_id: {type: integer, nullable: true, description: ملف التحقيق الذي فتحه التصعيد؛ null لمن لا يملك investigations.view}
+        investigation_id: {type: integer, nullable: true, description: ملف التحقيق الذي فتحه التصعيد؛ null لمن لا يملك investigations.view ولصاحب العلامة نفسه}
         handling_work_hours: {type: number, nullable: true, description: ساعات العمل من رفع العلامة إلى أن أغلقها شخص؛ null للمفتوحة ولما زال سببه}
         due_at: {type: string, format: date-time, nullable: true, description: نهاية مهلة المعالجة (flag_handling_work_hours = 72 ساعة عمل) للعلامة المفتوحة؛
             null بعد الإغلاق}
@@ -11602,6 +11627,7 @@ components:
               التقرير, STAGE_7: اقتراح الإجراء, AWAITING_DECISION: بانتظار القرار, DECIDED: مقرَّر, CLOSED_NO_VIOLATION: 'مغلق: لا مخالفة'}
         stages:
           type: array
+          description: المراحل المكتملة وحدها بالترتيب. المرحلة 1 لا تظهر قبل إكمالها، والمرحلة 7 ملخصها الإجراء المقترح
           items:
             type: object
             properties:
@@ -11624,13 +11650,13 @@ components:
           type: object
           properties:
             text: {type: string}
-            deduction_id: {type: integer, nullable: true}
+            deduction_id: {type: integer, nullable: true, description: 'لكل من يرى الملف: وُجد خصم أم لا'}
             decided_by: {$ref: '#/components/schemas/UserRef'}
             decided_at: {type: string, format: date-time}
             deduction:
               type: object
               nullable: true
-              description: للمخصوم عليه ولمن يملك `deductions.view`، وnull لغيرهم
+              description: 'لمن يملك `deductions.view`، وnull لغيره (المراقبة ترى `deduction_id` وحده). المخصوم عليه يرى الخصم في خصوماته، لا هنا'
               properties:
                 id: {type: integer}
                 amount: {$ref: '#/components/schemas/Money'}
@@ -11639,8 +11665,8 @@ components:
           nullable: true
         created_by: {$ref: '#/components/schemas/UserRef'}
         created_at: {type: string, format: date-time}
-        description: {type: string, nullable: true, description: وصف الواقعة عند الفتح (يظهر أيضًا ملخصًا مبدئيًا للمرحلة 1)}
-        access_count: {type: integer, description: عدد مرات الاطلاع المسجّلة (التفاصيل في /access-logs)}
+        description: {type: string, nullable: true, description: وصف الواقعة عند الفتح (تعرضه الواجهة ملخصًا مبدئيًا للمرحلة 1)}
+        access_count: {type: integer, description: عدد مرات الاطلاع المسجّلة قبل هذه المرة (التفاصيل في /access-logs)}
       description: 'سري: المراقبة والمدير التنفيذي فقط، وكل اطلاع يُسجَّل'
     TaskSubmission:
       type: object
@@ -11751,7 +11777,7 @@ components:
           enum: [TASK, ATTENDANCE, INVESTIGATION, OTHER]
         reason: {type: string}
         task_id: {type: integer, nullable: true}
-        investigation_id: {type: integer, nullable: true, description: فارغ لمن لا يملك `investigations.view` ولو كان المصدر INVESTIGATION}
+        investigation_id: {type: integer, nullable: true, description: فارغ لمن لا يملك `investigations.view` وللمخصوم عليه نفسه ولو كان المصدر INVESTIGATION}
         reverses_id: {type: integer, description: قيد معاكس يشير للأصلي, nullable: true}
         reversed_by_id: {type: integer, nullable: true}
         created_by: {$ref: '#/components/schemas/UserRef'}
