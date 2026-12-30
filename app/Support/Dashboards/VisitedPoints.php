@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitPoint;
 use App\Support\Reports\ReportCriteria;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -20,9 +21,11 @@ final readonly class VisitedPoints
      * With a representative, only their visits count, and only the points of
      * the governorates they cover.
      *
+     * @param  ?User  $viewer  Null for every governorate.
+     * @param  ?CarbonInterface  $addedBefore  Leaves out the points added since.
      * @return array<int, array{visited: int, points: int}> By the governorate's id.
      */
-    public function byGovernorate(User $viewer, ReportCriteria $criteria): array
+    public function byGovernorate(?User $viewer, ReportCriteria $criteria, ?CarbonInterface $addedBefore = null): array
     {
         // Not `Visit::visibleTo()`: the figure is of the points, and a sales
         // manager may see it without seeing the visits.
@@ -35,10 +38,14 @@ final readonly class VisitedPoints
 
         $points = VisitPoint::query()
             ->where('visit_points.status', VisitPointStatus::Active)
+            ->when($addedBefore !== null, fn (Builder $query) => $query->where('visit_points.created_at', '<', $addedBefore))
             ->when($criteria->governorateId !== null, fn (Builder $query) => $query->where('visit_points.governorate_id', $criteria->governorateId))
             ->when($criteria->repId !== null, fn (Builder $query) => $query
                 ->whereHas('governorate.users', fn (Builder $reps) => $reps->whereKey($criteria->repId)));
-        DataScope::of($viewer)->limitByGovernorate($points, 'visit_points.governorate_id');
+
+        if ($viewer !== null) {
+            DataScope::of($viewer)->limitByGovernorate($points, 'visit_points.governorate_id');
+        }
 
         return $points->toBase()
             ->groupBy('visit_points.governorate_id')

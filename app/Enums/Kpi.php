@@ -80,6 +80,17 @@ enum Kpi: string
         };
     }
 
+    public function unit(): KpiUnit
+    {
+        return match ($this) {
+            self::ConfirmedVisits, self::OwnVisits, self::NewCustomers => KpiUnit::Count,
+            self::Sales, self::SalesTarget => KpiUnit::Money,
+            self::SupervisorRating, self::ManualRating => KpiUnit::Rating,
+            self::FlagHandlingSpeed => KpiUnit::Hours,
+            default => KpiUnit::Percent,
+        };
+    }
+
     public function label(): string
     {
         return match ($this) {

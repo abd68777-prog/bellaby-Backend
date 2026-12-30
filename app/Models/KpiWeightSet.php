@@ -7,6 +7,7 @@ use App\Enums\SystemRole;
 use App\Models\Concerns\Auditable;
 use Database\Factories\KpiWeightSetFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -36,6 +37,18 @@ class KpiWeightSet extends Model
             ->where('effective_month', '<=', $month)
             ->orderByDesc('effective_month')
             ->first();
+    }
+
+    /**
+     * What every role is rated by in a month (Y-m).
+     *
+     * @return Collection<array-key, self> By the role's key.
+     */
+    public static function allInForce(string $month): Collection
+    {
+        // Of the sets of one role, the latest is keyed last and stays.
+        return self::query()->where('effective_month', '<=', $month)->orderBy('effective_month')->get()
+            ->keyBy(fn (self $set): string => $set->role_key->value);
     }
 
     /**

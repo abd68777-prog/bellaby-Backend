@@ -7,6 +7,8 @@ use App\Support\PendingDecisions\DeliveryCancelDecisions;
 use App\Support\PendingDecisions\DeliveryWriteOffDecisions;
 use App\Support\PendingDecisions\DeviceChangeDecisions;
 use App\Support\PendingDecisions\LeaveDecisions;
+use App\Support\PendingDecisions\ManualRatingDecisions;
+use App\Support\PendingDecisions\MonthWinnerDecisions;
 use App\Support\PendingDecisions\OverdueTaskDecisions;
 use App\Support\PendingDecisions\SecurityEventDecisions;
 use App\Support\PendingDecisions\StockCountDecisions;
@@ -34,6 +36,8 @@ return [
         AgentReturnDecisions::class,
         LeaveDecisions::class,
         OverdueTaskDecisions::class,
+        ManualRatingDecisions::class,
+        MonthWinnerDecisions::class,
     ],
 
 ];

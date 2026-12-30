@@ -33,7 +33,7 @@ final readonly class SaveDeduction
                 throw ApiException::forField(ErrorCode::MonthInFuture, 'month');
             }
 
-            $this->ensureMonthIsOpen($data['month']);
+            $this->ensureIsOpen(MonthClosing::lock($data['month']));
 
             $deduction = Deduction::query()->create([...$data, 'created_by' => $creator->id]);
             $deduction->recordAudit(AuditAction::DeductionCreate, after: $deduction->auditSnapshot());
@@ -51,13 +51,15 @@ final readonly class SaveDeduction
     public function reverse(User $creator, Deduction $deduction, string $reason): Deduction
     {
         return DB::transaction(function () use ($creator, $deduction, $reason): Deduction {
+            // The month first, as everything that writes to one does.
+            $month = MonthClosing::lock($deduction->month);
             $deduction = Deduction::query()->lockForUpdate()->findOrFail($deduction->id);
 
             if ($deduction->reverses_id !== null || $deduction->reversal()->exists()) {
                 throw new ApiException(ErrorCode::AlreadyReversed);
             }
 
-            $this->ensureMonthIsOpen($deduction->month);
+            $this->ensureIsOpen($month);
 
             $reversal = Deduction::query()->create([
                 ...$deduction->only(['user_id', 'month', 'amount', 'source', 'task_id', 'investigation_id']),
@@ -75,9 +77,9 @@ final readonly class SaveDeduction
     /**
      * @throws ApiException
      */
-    private function ensureMonthIsOpen(string $month): void
+    private function ensureIsOpen(MonthClosing $month): void
     {
-        if (MonthClosing::isClosed($month)) {
+        if ($month->closed_at !== null) {
             throw new ApiException(ErrorCode::MonthClosed);
         }
     }

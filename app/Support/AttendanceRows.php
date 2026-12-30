@@ -56,10 +56,11 @@ final readonly class AttendanceRows
      * the day began, it was not closed before the day was over, and they were
      * on no approved leave. Null when the period holds no such day.
      *
+     * @param  ?User  $viewer  Null for every representative.
      * @param  ?int  $repId  One representative only.
      * @param  ?int  $governorateId  Only those who cover it.
      */
-    public function absences(User $viewer, string $from, string $to, ?int $repId = null, ?int $governorateId = null): ?QueryBuilder
+    public function absences(?User $viewer, string $from, string $to, ?int $repId = null, ?int $governorateId = null): ?QueryBuilder
     {
         return $this->unworkedDays($viewer, $from, $to, $repId, $governorateId)
             ?->whereNotExists($this->leaveOfTheDay())
@@ -87,7 +88,7 @@ final readonly class AttendanceRows
      *
      * @return ?Builder<User>
      */
-    private function unworkedDays(User $viewer, string $from, string $to, ?int $repId = null, ?int $governorateId = null): ?Builder
+    private function unworkedDays(?User $viewer, string $from, string $to, ?int $repId = null, ?int $governorateId = null): ?Builder
     {
         $days = $this->workDays($from, $to);
 
@@ -112,7 +113,9 @@ final readonly class AttendanceRows
             ->when($governorateId !== null, fn (Builder $query) => $query->whereHas('governorates', fn (Builder $governorates) => $governorates->whereKey($governorateId)))
             ->selectRaw('NULL AS session_id, users.id AS rep_id, days.work_date, NULL AS started_at, users.name AS rep_name');
 
-        DataScope::of($viewer)->limitByRep($query, 'users.id');
+        if ($viewer !== null) {
+            DataScope::of($viewer)->limitByRep($query, 'users.id');
+        }
 
         return $query;
     }

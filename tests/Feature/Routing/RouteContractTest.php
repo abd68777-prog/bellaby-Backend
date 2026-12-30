@@ -32,7 +32,9 @@ class RouteContractTest extends TestCase
         foreach (array_keys($this->contractOperations()) as $operation) {
             [$method, $path] = explode(' ', $operation);
 
-            $route = Route::getRoutes()->match(Request::create('/api/v1'.str_replace('{}', '1', $path), $method));
+            // A month in the path is written as one.
+            $url = str_replace('{}', '1', preg_replace('~^(/month-\w+)/\{}~', '$1/2027-01', $path));
+            $route = Route::getRoutes()->match(Request::create("/api/v1{$url}", $method));
 
             $this->assertSame($path, $this->pathOf($route), $operation);
         }

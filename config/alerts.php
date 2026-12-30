@@ -4,6 +4,7 @@ use App\Alerts\DailyReportRatingDueAlert;
 use App\Alerts\ExpiryAlert;
 use App\Alerts\FlagDueSoonAlert;
 use App\Alerts\LowStockAlert;
+use App\Alerts\MonthClosingWaitingAlert;
 use App\Alerts\PaymentDueSoonAlert;
 use App\Alerts\PaymentDueTodayAlert;
 use App\Alerts\PaymentOverdueAlert;
@@ -34,6 +35,7 @@ return [
         ExpiryAlert::class,
         LowStockAlert::class,
         TaskOverdueAlert::class,
+        MonthClosingWaitingAlert::class,
     ],
 
 ];

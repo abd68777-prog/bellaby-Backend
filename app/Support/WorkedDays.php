@@ -24,11 +24,12 @@ final readonly class WorkedDays
      * for `App\Jobs\FlagAttendance`. The length of a day that the system closed
      * is not known, so that one is never short.
      *
+     * @param  ?User  $viewer  Null for every representative.
      * @param  ?int  $repId  One representative only.
      * @param  ?int  $governorateId  Only those who cover it.
-     * @return array<int, array{present: int, short: int, auto_closed: int}> By the representative's id.
+     * @return array<int, array{present: int, full: int, short: int, auto_closed: int}> By the representative's id.
      */
-    public function byRep(User $viewer, string $from, string $to, ?int $repId = null, ?int $governorateId = null): array
+    public function byRep(?User $viewer, string $from, string $to, ?int $repId = null, ?int $governorateId = null): array
     {
         $requiredMinutes = (int) Setting::valuesOf(SettingGroup::General)['workday_hours'] * 60;
         $sessions = AttendanceSession::query()
@@ -40,17 +41,21 @@ final readonly class WorkedDays
                 'rep_id, work_date, MAX(close_source <=> ?) AS auto_closed, MAX(ended_at IS NULL) AS still_open, SUM(TIMESTAMPDIFF(MINUTE, started_at, ended_at)) AS minutes',
                 [CloseSource::Auto->value],
             );
-        DataScope::of($viewer)->limitByRep($sessions, 'attendance_sessions.rep_id');
+
+        if ($viewer !== null) {
+            DataScope::of($viewer)->limitByRep($sessions, 'attendance_sessions.rep_id');
+        }
 
         return DB::query()->fromSub($sessions, 'worked_days')
             ->groupBy('rep_id')
             ->selectRaw(
-                'rep_id, COUNT(*) AS present, SUM(auto_closed = 0 AND still_open = 0 AND minutes < ?) AS short, SUM(auto_closed) AS auto_closed',
-                [$requiredMinutes],
+                'rep_id, COUNT(*) AS present, SUM(auto_closed = 0 AND still_open = 0 AND minutes >= ?) AS full_days, SUM(auto_closed = 0 AND still_open = 0 AND minutes < ?) AS short, SUM(auto_closed) AS auto_closed',
+                [$requiredMinutes, $requiredMinutes],
             )
             ->get()
             ->mapWithKeys(fn (object $rep): array => [(int) $rep->rep_id => [
                 'present' => (int) $rep->present,
+                'full' => (int) $rep->full_days,
                 'short' => (int) $rep->short,
                 'auto_closed' => (int) $rep->auto_closed,
             ]])

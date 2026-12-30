@@ -7,6 +7,7 @@ use App\Http\Resources\ItemRefResource;
 use App\Models\Item;
 use App\Support\BusinessCalendar;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -21,11 +22,12 @@ final readonly class LowStock
     public function __construct(private BusinessCalendar $calendar) {}
 
     /**
-     * How many there are, without working out since when.
+     * How many there are, now or at a past moment, without working out since
+     * when. The minimums are always today's.
      */
-    public function count(): int
+    public function count(?CarbonInterface $at = null): int
     {
-        return $this->below($this->totals())->count();
+        return $this->below($this->totals($at))->count();
     }
 
     /**
@@ -55,10 +57,10 @@ final readonly class LowStock
      *
      * @return Collection<array-key, mixed>
      */
-    private function totals(): Collection
+    private function totals(?CarbonInterface $at = null): Collection
     {
         return DB::query()
-            ->fromSub(Balances::query(), 's')
+            ->fromSub(Balances::query($at), 's')
             ->whereIn('s.location_id', $this->warehouses())
             ->groupBy('s.item_id')
             ->selectRaw('s.item_id, SUM(s.quantity) AS total')

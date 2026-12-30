@@ -150,7 +150,7 @@ class DeductionControllerTest extends TestCase
     {
         $deduction = Deduction::factory()->create(['month' => '2027-02']);
         $this->postJson(self::URL, $this->input(['month' => '2027-02']))->assertCreated();
-        MonthClosing::factory()->create(['month' => '2027-02']);
+        MonthClosing::query()->where('month', '2027-02')->sole()->update(['closed_at' => now()]);
 
         $this->postJson(self::URL, $this->input(['month' => '2027-02']))->assertConflict()->assertJsonPath('code', 'month_closed');
         $this->postJson(self::URL."/{$deduction->id}/reverse", ['reason' => 'خطأ'])->assertConflict()->assertJsonPath('code', 'month_closed');

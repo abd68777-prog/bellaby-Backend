@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.15.0
+  version: 4.16.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,26 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.16.0 (كانون الأول 2026)
+
+
+    - `MonthlyScore`: `total` و`raw_value` و`score` قد تكون null حين لا يوجد ما يُقاس، ويوزَّع وزن المؤشر على الباقي. `total` الوكيل بعد المعامل وقد يتجاوز 100.
+
+    - `GET /scores`: حُدّد من يرى ماذا، والترتيب دائمًا ترتيب المجموعة كاملة. وأضيف 422.
+
+    - `PUT /manual-ratings`: للشهر الجاري وما قبله حتى الإغلاق. 422 على `user_id` لمن لا بند يدوي لدوره.
+
+    - `GET /month-closings/{month}` و`/month-winners/{month}`: أضيف 404 (صيغة الشهر) و422 (شهر لم يبدأ).
+
+    - `POST /month-winners/{month}/approve`: مرة واحدة، وبعدها 409 `already_decided`. `group_id` إلزامي للموظف.
+
+    - `PendingDecision`: `ref_id` في `EMPLOYEE_OF_MONTH` و`MANUAL_RATING` رقم السجل، وما يلزم لفتح الشاشة في `meta`.
+
+    - إشعار جديد `deductions_final` (شهر أُغلق فصارت خصوماته نهائية) للمحاسبة.
+
+    - `scores` في `GET /me/profile`، و`lowest_by_score` و`score_groups` في `GET /dashboard/executive` عاملة الآن.
 
 
     ## تغييرات 4.15.0 (كانون الأول 2026)
@@ -7530,6 +7550,7 @@ paths:
       - {$ref: '#/components/parameters/UserId'}
       - name: role_key
         in: query
+        description: أحد الأدوار التي تُقيَّم
         schema: {type: string}
       - name: group_id
         in: query
@@ -7550,14 +7571,19 @@ paths:
                     items: {$ref: '#/components/schemas/MonthlyScore'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-      description: 'الصلاحية: `scores.view` أو `attendance.view` أو `ratings.manual`. مرتبة داخل كل مجموعة بـ total تنازليًا. السوبرفايزر يرى مندوبيه (`attendance.view`)،
-        وكل موظف نفسه عبر /me/profile.'
+        '422': {$ref: '#/components/responses/ValidationError'}
+      description: 'الصلاحية: `scores.view` أو `attendance.view` أو `ratings.manual`. مرتبة داخل كل مجموعة بـ total تنازليًا، ومن لا مجموعة له في الآخر.
+        صاحب `scores.view` أو `ratings.manual` يرى الجميع. وصاحب `attendance.view` وحدها يرى المندوبين ضمن نطاقه، والترتيب (`rank`) يبقى ترتيب المجموعة كاملة. وكل
+        موظف يرى نفسه عبر /me/profile.
+
+        الشهر غير المغلق يُحسب مباشرة على ما استحق حتى الآن (PROVISIONAL)، والمغلق كما حُفظ عند إغلاقه (FINAL). المهمة المسلَّمة التي تنتظر المراجعة لا تُحسب في مؤشرات المهام. شهر لم يبدأ: 422 `month_in_future`.'
       x-permissions: [scores.view, attendance.view, ratings.manual]
   /manual-ratings:
     put:
       tags: [Scoring & Expenses]
       summary: تقييم يدوي بالسلّم الموحّد (حتى الإغلاق)
-      description: 'الصلاحية: `ratings.manual`. بعد الإغلاق: 409 `month_closed`. الملاحظة تعود في `manual_rating.note`.'
+      description: 'الصلاحية: `ratings.manual`. للشهر الجاري أو شهر سابق لم يُغلق، ويُعدَّل حتى الإغلاق. بعد الإغلاق: 409 `month_closed`. من لا بند تقييم
+        يدوي لدوره في الشهر: 422 على `user_id`. شهر لم يبدأ: 422 `month_in_future`. لا يشمله التفويض. الملاحظة تعود في `manual_rating.note`.'
       requestBody:
         required: true
         content:
@@ -7568,7 +7594,7 @@ paths:
                 user_id: {type: integer}
                 month: {$ref: '#/components/schemas/Month'}
                 score: {$ref: '#/components/schemas/RatingScale'}
-                note: {type: string}
+                note: {type: string, nullable: true, maxLength: 1000}
               required: [user_id, month, score]
       responses:
         '200':
@@ -7608,7 +7634,10 @@ paths:
                   data: {$ref: '#/components/schemas/MonthClosing'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-      description: 'الصلاحية: `month_closings.view`. الإغلاق آلي بعد نهاية يوم العمل الخامس إن اكتملت الشروط؛ لا مسار للإغلاق اليدوي.'
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+      description: 'الصلاحية: `month_closings.view`. الإغلاق آلي ليلًا بعد نهاية يوم العمل الخامس إن اكتملت الشروط وأُغلق الشهر الذي قبله؛ لا مسار للإغلاق اليدوي. صيغة
+        شهر غير صحيحة: 404. شهر لم يبدأ: 422 `month_in_future`. `missing_expenses` فارغة حتى تُبنى المصاريف.'
       x-permissions: [month_closings.view]
   /month-winners/{month}:
     get:
@@ -7632,19 +7661,23 @@ paths:
                     items: {$ref: '#/components/schemas/MonthWinner'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
         '409':
           description: month_not_closed
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
       x-permissions: [month_winners.approve]
-      description: 'الصلاحية: `month_winners.approve`.'
+      description: 'الصلاحية: `month_winners.approve`. سطر لكل مجموعة فيها من له مجموع، ثم سطر لعميل الشهر إن استلم أحد شيئًا. المرشَّح أعلى مجموع بلا خصم، وإن تعادل
+        أكثر من واحد فكلهم. إن كان على الجميع خصم فلا مرشَّح، والاختيار بسبب.'
   /month-winners/{month}/approve:
     post:
       tags: [Scoring & Expenses]
       summary: اعتماد الترشيح أو اختيار غيره
       description: 'الصلاحية: `month_winners.approve`. السبب إلزامي إن اختار غير المرشَّح (ولو عليه خصم). لا يشمله التفويض. اختيار أحد المتعادلين بلا سبب؛
-        غير المرشّحين بسبب إلزامي. الشهر غير مغلق: 409 `month_not_closed`.'
+        غير المرشّحين بسبب إلزامي. الشهر غير مغلق: 409 `month_not_closed`. الاعتماد مرة واحدة، وبعدها 409 `already_decided`. `group_id` إلزامي للموظف، ومن ليس في
+        `candidates`: 422 على `subject_id`.'
       parameters:
       - name: month
         in: path
@@ -7660,9 +7693,9 @@ paths:
                 kind:
                   type: string
                   enum: [EMPLOYEE, CUSTOMER]
-                group_id: {type: integer, nullable: true}
+                group_id: {type: integer, nullable: true, description: إلزامي مع EMPLOYEE}
                 subject_id: {type: integer}
-                reason: {type: string}
+                reason: {type: string, nullable: true, maxLength: 1000}
               required: [kind, subject_id]
       responses:
         '200':
@@ -7675,12 +7708,16 @@ paths:
                   data: {$ref: '#/components/schemas/MonthWinner'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationError'}
         '409':
-          description: غير مغلق أو معتمد
+          description: غير مغلق (month_not_closed) أو معتمد (already_decided)
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Error'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/Error'}
+                - {$ref: '#/components/schemas/ConflictDecided'}
       x-permissions: [month_winners.approve]
   /expense-categories:
     get:
@@ -7913,7 +7950,7 @@ paths:
     get:
       tags: [Dashboards & Reports]
       summary: لوحة المدير التنفيذي (للعرض لا للتقييم)
-      description: 'الصلاحية: `dashboard.executive`. القوائم والمصاريف فارغة حتى تُبنى أقسامها، عدا `task_completion`. شهر لم يبدأ: 422 `month_in_future`.'
+      description: 'الصلاحية: `dashboard.executive`. الأهداف والمصاريف فارغة حتى تُبنى أقسامها. شهر لم يبدأ: 422 `month_in_future`.'
       parameters:
       - name: month
         in: query
@@ -9870,7 +9907,7 @@ components:
             type: object
             properties:
               month: {$ref: '#/components/schemas/Month'}
-              total: {type: number}
+              total: {type: number, nullable: true}
               status: {$ref: '#/components/schemas/ScoreStatus'}
               kpis:
                 type: array
@@ -9880,9 +9917,9 @@ components:
                     key: {type: string}
                     label: {type: string}
                     weight: {type: number}
-                    score: {type: number}
-                description: تفصيل المؤشرات
-          description: آخر 6 أشهر، الأحدث أولًا (الجاري PROVISIONAL)
+                    score: {type: number, nullable: true}
+                description: تفصيل المؤشرات. null كما في `MonthlyScore`
+          description: آخر 6 أشهر، الأحدث أولًا (غير المغلق PROVISIONAL). لصاحب الملف ولمن يراه في `GET /scores`، وفارغة لغيرهم
         deductions:
           type: array
           items: {$ref: '#/components/schemas/Deduction'}
@@ -12023,7 +12060,7 @@ components:
         role_key: {type: string}
         month: {$ref: '#/components/schemas/Month'}
         status: {$ref: '#/components/schemas/ScoreStatus'}
-        total: {type: number, example: 86.4}
+        total: {type: number, nullable: true, example: 86.4, description: 'نقاط ما قيس من أوزانه × 100. للوكيل بعد معامله، فقد يتجاوز 100. null إن لم يُقَس أي مؤشر، وعندها بلا ترتيب'}
         kpis:
           type: array
           items:
@@ -12032,8 +12069,8 @@ components:
               key: {type: string}
               label: {type: string}
               weight: {type: integer}
-              raw_value: {type: number, description: القيمة الخام بوحدتها}
-              score: {type: number, description: نقاط من الوزن (0 إلى weight)}
+              raw_value: {type: number, nullable: true, description: القيمة الخام بوحدتها. null حين لا يوجد ما يُقاس في الشهر}
+              score: {type: number, nullable: true, description: نقاط من الوزن (0 إلى weight). null حين لا يوجد ما يُقاس، ويوزَّع الوزن على باقي المؤشرات في total}
               unit:
                 type: string
                 enum: [PERCENT, COUNT, MONEY, RATING, HOURS]
@@ -12055,7 +12092,7 @@ components:
         agent_coefficient_applied: {type: number, nullable: true, description: معامل الوكيل المطبّق على مجموعه في مقارنة الإداريين؛ يُعرض في E08 بجانب المجموع}
         has_deduction: {type: boolean}
         has_manual_item: {type: boolean, description: لدور الموظف بند تقييم يدوي}
-        rank: {type: integer, nullable: true, description: الترتيب داخل مجموعة المقارنة}
+        rank: {type: integer, nullable: true, description: الترتيب داخل مجموعة المقارنة كاملة. المتعادلون بالترتيب نفسه}
     MonthClosing:
       type: object
       properties:
@@ -12107,7 +12144,7 @@ components:
             properties:
               subject_id: {type: integer}
               name: {type: string}
-              total: {type: number}
+              total: {type: number, nullable: true}
         approved:
           type: object
           properties:
@@ -12124,7 +12161,7 @@ components:
             properties:
               subject_id: {type: integer}
               name: {type: string}
-              total: {type: number}
+              total: {type: number, nullable: true}
               has_deduction: {type: boolean}
           description: كل أفراد المجموعة لـ«اختيار غيره» (أي فرد يجوز بسبب إلزامي)
     Budget:
@@ -12265,7 +12302,7 @@ components:
               خطة, INVESTIGATION: ملف تحقيق, DISPUTE: نزاع, EMPLOYEE_OF_MONTH: موظف الشهر, MANUAL_RATING: تقييم يدوي, LEAVE: إجازة, PLAN_ITEM_TASK: مهمة
               بند خطة لرئيس قسم, DEVICE_CHANGE: طلب تغيير جهاز, SECURITY_EVENT: محاولة غير مصرّحة}
         ref_id: {type: integer, description: معرّف الكيان في مسار شاشة قراره (DELIVERY_* رقم التسليم، STOCK_COUNT رقم الجرد، PLAN_REVISION رقم التعديل،
-            EMPLOYEE_OF_MONTH رقم المجموعة …)}
+            EMPLOYEE_OF_MONTH وMANUAL_RATING رقم السجل، والشاشة تُفتح بما في meta …)}
         title: {type: string}
         requested_by:
           type: object
@@ -12275,7 +12312,7 @@ components:
         waiting_since: {type: string, format: date-time}
         delegable: {type: boolean}
         screen: {type: string, example: W16, description: رمز شاشة القرار (W16 · M08 · I21 …)}
-        meta: {type: object, additionalProperties: true, description: 'حقول خفيفة بحسب النوع (STOCK_COUNT: location, differences_count)'}
+        meta: {type: object, additionalProperties: true, description: 'حقول خفيفة بحسب النوع (STOCK_COUNT: location, differences_count؛ EMPLOYEE_OF_MONTH: month, kind, group_id؛ MANUAL_RATING: user_id, month)'}
         due_at: {type: string, format: date-time, nullable: true, description: نهاية المهلة إن وُجدت}
     DashboardSummary:
       oneOf:
@@ -13226,7 +13263,7 @@ components:
         department_request_new, department_request_decided, periodic_report_due, periodic_report_submitted, periodic_report_reviewed, periodic_report_decided,
         plan_revision_requested, plan_revision_decided, leave_requested, leave_decided, leave_cancelled, daily_report_rated, daily_report_rating_due, flag_raised, flag_due_soon,
         investigation_awaiting_decision, dispute_awaiting_decision, dispute_referred, legal_document_expiring, device_change_requested, security_event,
-        month_closing_waiting, employee_of_month_ready, deduction_recorded, deduction_reversed, site_message_new, app_update_available]
+        month_closing_waiting, employee_of_month_ready, deductions_final, deduction_recorded, deduction_reversed, site_message_new, app_update_available]
       x-enum-labels: {transfer_in_transit: صرف جديد بالطريق إليك, transfer_cancelled: أُلغي صرف كان بالطريق إليك, transfer_receipt_rejected: رُفض تأكيد
           استلام لصرف ملغى, transfer_unconfirmed: صرف لم يُؤكَّد بعد المهلة, sample_request_new: طلب عينات جديد, sample_request_dispatched: صُرف طلب العينات,
         sample_request_rejected: رُفض طلب العينات, withdraw_requested: طلب سحب منك, withdraw_cancelled: أُلغي طلب السحب, stock_count_assigned: جرد مسند
@@ -13241,7 +13278,7 @@ components:
           طلب تعديل الخطة, leave_requested: طلب إجازة بانتظار قرارك, leave_decided: قُرّر طلب إجازتك, leave_cancelled: أُلغيت إجازة معتمدة, daily_report_rated: قُيّم تقريرك اليومي, daily_report_rating_due: تقارير
           يومية تقترب مهلة تقييمها, flag_raised: علامة جديدة, flag_due_soon: علامة تقترب مهلتها, investigation_awaiting_decision: ملف تحقيق بانتظار قرارك,
         dispute_awaiting_decision: نزاع بانتظار قرارك, dispute_referred: دين محال للقانوني, legal_document_expiring: وثيقة قانونية قريبة الانتهاء, device_change_requested: طلب
-          تغيير جهاز, security_event: محاولة دخول غير مصرّحة, month_closing_waiting: إغلاق الشهر ينتظر, employee_of_month_ready: ترشيح موظف الشهر جاهز,
+          تغيير جهاز, security_event: محاولة دخول غير مصرّحة, month_closing_waiting: إغلاق الشهر ينتظر, employee_of_month_ready: ترشيح موظف الشهر جاهز, deductions_final: الخصومات نهائية,
         deduction_recorded: سُجّل خصم عليك, deduction_reversed: عُكس خصم عليك, site_message_new: رسالة جديدة من الموقع, app_update_available: إصدار جديد للتطبيق}
       x-targets:
         transfer_in_transit: {ref_type: transfer, screens: A03 · R21}
@@ -13298,6 +13335,7 @@ components:
         security_event: {ref_type: security_event, screens: I07}
         month_closing_waiting: {ref_type: month_closing, screens: E06 · I12}
         employee_of_month_ready: {ref_type: month_winner, screens: E09}
+        deductions_final: {ref_type: month_closing, screens: I12}
         deduction_recorded: {ref_type: deduction, screens: G05 · R29}
         deduction_reversed: {ref_type: deduction, screens: G05 · R29}
         site_message_new: {ref_type: site_message, screens: M11 · S12}
@@ -13345,7 +13383,7 @@ components:
           نفسه, item_inactive: سعر لصنف معطّل, price_already_started: إلغاء فترة سعر بدأت, role_platform_mismatch: نوع الحساب لا يطابق منصة الدور, email_taken: البريد
           مستعمل, phone_taken: الهاتف مستعمل, already_handled: المحاولة عولجت مسبقًا, already_lifted: الحظر مرفوع مسبقًا, block_duplicate: حظر ساري للقيمة
           نفسها, already_expired: الوثيقة منتهية فعلًا, submission_empty: تسليم مهمة بلا ملاحظة ولا مرفق, revision_pending: يوجد تعديل خطة معلّق, leave_overlap: تداخل
-          مع إجازة معلّقة أو معتمدة, month_in_future: تقرير أو لوحة أو خصم لشهر لم يبدأ, transfer_cancelled: تأكيد استلام لصرف ملغى (REJECTED), transfer_already_received: 'الصرف
+          مع إجازة معلّقة أو معتمدة, month_in_future: تقرير أو لوحة أو خصم أو نقاط لشهر لم يبدأ, transfer_cancelled: تأكيد استلام لصرف ملغى (REJECTED), transfer_already_received: 'الصرف
           مستلم من قبل (DUPLICATE: نجاح)', withdraw_cancelled: تسليم لطلب سحب ملغى, withdraw_quantity_exceeds: كمية تسليم السحب أكبر من المطلوب, report_session_not_found: تقرير
           لجلسة غير موجودة}
       x-http: {unauthenticated: '401', forbidden: '403', not_found: '404', validation_failed: '422', too_many_requests: '429', phone_not_registered: '404',

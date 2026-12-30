@@ -8,6 +8,8 @@ use App\Models\ComparisonGroupSet;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\BusinessCalendar;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 
 /**
  * How much of the tasks due in a month each employee completed. A task counts
@@ -24,17 +26,7 @@ final readonly class TaskCompletion
      */
     public function byEmployee(string $month): array
     {
-        $tasks = Task::query()
-            ->where('tasks.due_at', '>=', $this->calendar->startOfMonth($month))
-            ->where('tasks.due_at', '<', $this->calendar->endOfMonth($month))
-            ->leftJoin('task_submissions as accepted', fn ($join) => $join
-                ->on('accepted.task_id', 'tasks.id')
-                ->where('accepted.decision', TaskSubmissionDecision::Accepted->value))
-            ->groupBy('tasks.assignee_id')
-            ->toBase()
-            ->selectRaw('tasks.assignee_id, COUNT(*) AS due, SUM(tasks.status = ?) AS approved, COALESCE(SUM(accepted.submitted_at <= tasks.due_at), 0) AS on_time', [TaskStatus::Approved->value])
-            ->get()
-            ->keyBy('assignee_id');
+        $tasks = $this->counts($this->calendar->startOfMonth($month), $this->calendar->endOfMonth($month));
 
         return array_values(User::query()->findMany($tasks->keys(), ['id', 'name'])->sortBy(['name', 'id'])
             ->map(function (User $user) use ($tasks): array {
@@ -49,6 +41,27 @@ final readonly class TaskCompletion
                 ];
             })
             ->all());
+    }
+
+    /**
+     * Of the tasks due in a period, by who has them: all, those approved, those
+     * whose accepted submission was sent in time, and those waiting for review.
+     *
+     * @return Collection<array-key, \stdClass> With `due`, `approved`, `on_time` and `in_review`.
+     */
+    public function counts(CarbonImmutable $from, CarbonImmutable $until): Collection
+    {
+        return Task::query()
+            ->where('tasks.due_at', '>=', $from)
+            ->where('tasks.due_at', '<', $until)
+            ->leftJoin('task_submissions as accepted', fn ($join) => $join
+                ->on('accepted.task_id', 'tasks.id')
+                ->where('accepted.decision', TaskSubmissionDecision::Accepted->value))
+            ->groupBy('tasks.assignee_id')
+            ->toBase()
+            ->selectRaw('tasks.assignee_id, COUNT(*) AS due, SUM(tasks.status = ?) AS approved, COALESCE(SUM(accepted.submitted_at <= tasks.due_at), 0) AS on_time, SUM(tasks.status = ?) AS in_review', [TaskStatus::Approved->value, TaskStatus::Submitted->value])
+            ->get()
+            ->keyBy('assignee_id');
     }
 
     /**

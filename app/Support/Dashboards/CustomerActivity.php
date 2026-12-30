@@ -20,6 +20,24 @@ final readonly class CustomerActivity
      */
     public function byGovernorate(Builder $deliveries, DashboardCriteria $criteria): array
     {
+        return $this->byColumn($deliveries, $criteria, 'customers.governorate_id');
+    }
+
+    /**
+     * @param  Builder<Delivery>  $deliveries
+     * @return array<int, array{active: int, returning: int}> By the agent's id.
+     */
+    public function byAgent(Builder $deliveries, DashboardCriteria $criteria): array
+    {
+        return $this->byColumn($deliveries, $criteria, 'customers.agent_id');
+    }
+
+    /**
+     * @param  Builder<Delivery>  $deliveries
+     * @return array<int, array{active: int, returning: int}>
+     */
+    private function byColumn(Builder $deliveries, DashboardCriteria $criteria, string $column): array
+    {
         $month = $criteria->ofMonth();
         $received = $month->applyPeriod((clone $deliveries)->where('deliveries.status', '!=', DeliveryStatus::Cancelled), 'deliveries.delivered_at')
             ->toBase()
@@ -28,12 +46,12 @@ final readonly class CustomerActivity
 
         return DB::table('customers')
             ->joinSub($received, 'received', 'received.customer_id', '=', 'customers.id')
-            ->groupBy('customers.governorate_id')
-            ->select('customers.governorate_id')
+            ->groupBy($column)
+            ->select("{$column} as group_id")
             ->selectRaw('COUNT(*) AS active')
             ->selectRaw('SUM(received.deliveries_count > 1 OR customers.first_delivery_at < received.first_in_month) AS returning_count')
             ->get()
-            ->mapWithKeys(fn (object $row): array => [(int) $row->governorate_id => [
+            ->mapWithKeys(fn (object $row): array => [(int) $row->group_id => [
                 'active' => (int) $row->active,
                 'returning' => (int) $row->returning_count,
             ]])

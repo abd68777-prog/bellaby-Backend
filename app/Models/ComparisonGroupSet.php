@@ -72,11 +72,19 @@ class ComparisonGroupSet extends Model
     {
         $role = SystemRole::tryFrom((string) $user->roles->first()?->name);
 
+        return $role === null ? null : $this->groupFor($user->id, $role);
+    }
+
+    /**
+     * The same, by a role they may have had before.
+     */
+    public function groupFor(int $userId, SystemRole $role): ?ComparisonGroupVersion
+    {
         if (! in_array($role, SystemRole::rated(), true)) {
             return null;
         }
 
-        return $this->versions->first(fn (ComparisonGroupVersion $group): bool => $group->users->contains($user))
+        return $this->versions->first(fn (ComparisonGroupVersion $group): bool => $group->users->contains($userId))
             ?? $this->versions->first(fn (ComparisonGroupVersion $group): bool => in_array($role->value, $group->role_keys, true));
     }
 
