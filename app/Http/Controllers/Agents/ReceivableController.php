@@ -31,6 +31,7 @@ class ReceivableController extends Controller
             $rows += [$viewer->agent_id => [
                 'due_value' => Money::of(0),
                 'paid_value' => Money::of(0),
+                'unpaid_value' => Money::of(0),
                 'overdue_value' => Money::of(0),
                 'overdue_deliveries' => 0,
                 'due_soon_count' => 0,

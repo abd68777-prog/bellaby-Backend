@@ -2,16 +2,11 @@
 
 namespace App\Support\Reports;
 
-use App\Auth\DataScope;
-use App\Enums\CloseSource;
 use App\Enums\ReportColumnType;
-use App\Enums\SettingGroup;
-use App\Models\AttendanceSession;
 use App\Models\MonthClosing;
-use App\Models\Setting;
 use App\Models\User;
 use App\Support\AttendanceRows;
-use App\Support\BusinessCalendar;
+use App\Support\WorkedDays;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +29,7 @@ final readonly class AttendanceReport
 
     public function __construct(
         private AttendanceRows $attendance,
-        private BusinessCalendar $calendar,
+        private WorkedDays $workedDays,
     ) {}
 
     public function run(User $viewer, string $month): ReportResult
@@ -44,7 +39,7 @@ final readonly class AttendanceReport
 
         $absences = $this->daysByRep($this->attendance->absences($viewer, $from, $to));
         $leaves = $this->daysByRep($this->attendance->leaveDays($viewer, $from, $to));
-        $worked = $this->workedDaysByRep($viewer, $from, $to);
+        $worked = $this->workedDays->byRep($viewer, $from, $to);
 
         $rows = User::query()
             ->orderBy('name')
@@ -101,60 +96,6 @@ final readonly class AttendanceReport
             ->selectRaw('rep_id, COUNT(*) AS days')
             ->pluck('days', 'rep_id')
             ->map(fn (mixed $count): int => (int) $count)
-            ->all();
-    }
-
-    /**
-     * The work days that are over. The calendar decides, as for the absences,
-     * and not what a session recorded: a holiday may be added on its own day,
-     * after work began.
-     *
-     * @return list<string> Y-m-d
-     */
-    private function workDays(string $from, string $to): array
-    {
-        $days = [];
-
-        for ($day = CarbonImmutable::parse($from); $day->toDateString() <= $to && $day->toDateString() < $this->calendar->today(); $day = $day->addDay()) {
-            if (! $this->calendar->isDayOff($day->toDateString())) {
-                $days[] = $day->toDateString();
-            }
-        }
-
-        return $days;
-    }
-
-    /**
-     * A day may hold several sessions: it counts once and its hours add up, as
-     * for `App\Jobs\FlagAttendance`. The length of a day that the system closed
-     * is not known, so that one is never short.
-     *
-     * @return array<int, array{present: int, short: int, auto_closed: int}> By the representative's id.
-     */
-    private function workedDaysByRep(User $viewer, string $from, string $to): array
-    {
-        $requiredMinutes = (int) Setting::valuesOf(SettingGroup::General)['workday_hours'] * 60;
-        $sessions = AttendanceSession::query()
-            ->whereIn('work_date', $this->workDays($from, $to))
-            ->groupBy('rep_id', 'work_date')
-            ->selectRaw(
-                'rep_id, work_date, MAX(close_source <=> ?) AS auto_closed, MAX(ended_at IS NULL) AS still_open, SUM(TIMESTAMPDIFF(MINUTE, started_at, ended_at)) AS minutes',
-                [CloseSource::Auto->value],
-            );
-        DataScope::of($viewer)->limitByRep($sessions, 'attendance_sessions.rep_id');
-
-        return DB::query()->fromSub($sessions, 'worked_days')
-            ->groupBy('rep_id')
-            ->selectRaw(
-                'rep_id, COUNT(*) AS present, SUM(auto_closed = 0 AND still_open = 0 AND minutes < ?) AS short, SUM(auto_closed) AS auto_closed',
-                [$requiredMinutes],
-            )
-            ->get()
-            ->mapWithKeys(fn (object $rep): array => [(int) $rep->rep_id => [
-                'present' => (int) $rep->present,
-                'short' => (int) $rep->short,
-                'auto_closed' => (int) $rep->auto_closed,
-            ]])
             ->all();
     }
 }

@@ -41,6 +41,20 @@ final class Balances
     }
 
     /**
+     * What is available of batches that expire by a day, those that have
+     * expired already included: that stock is the most urgent of all.
+     *
+     * @param  string  $day  Y-m-d, included.
+     */
+    public static function expiringBy(string $day): Builder
+    {
+        return DB::query()
+            ->fromSub(self::query(), 's')
+            ->where('s.quantity', '>', 0)
+            ->where('s.expiry_date', '<=', $day);
+    }
+
+    /**
      * The ledger added up to a moment.
      */
     private static function onHandAt(CarbonInterface $at): Builder

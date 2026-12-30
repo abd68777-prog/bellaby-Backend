@@ -30,11 +30,23 @@ final readonly class PendingDecisions
      */
     public function countFor(User $user): int
     {
-        if (! $user->checkPermissionTo('pending_decisions.view')) {
-            return 0;
-        }
+        return $this->summaryFor($user)['count'];
+    }
 
-        return $this->rows($user, $this->sourcesOf($user))?->count() ?? 0;
+    /**
+     * How many there are, and since when the oldest waits.
+     *
+     * @return array{count: int, oldest_waiting_since: ?CarbonImmutable}
+     */
+    public function summaryFor(User $user): array
+    {
+        $rows = $user->checkPermissionTo('pending_decisions.view') ? $this->rows($user, $this->sourcesOf($user)) : null;
+        $summary = $rows?->selectRaw('COUNT(*) AS total, MIN(waiting_since) AS oldest')->first();
+
+        return [
+            'count' => (int) ($summary->total ?? 0),
+            'oldest_waiting_since' => isset($summary->oldest) ? CarbonImmutable::parse($summary->oldest) : null,
+        ];
     }
 
     /**

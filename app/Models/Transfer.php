@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\SettingGroup;
 use App\Enums\TransferStatus;
 use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -80,6 +81,18 @@ class Transfer extends Model
     {
         $query->whereIn('transfers.to_location_id', Location::query()->select('id')->where('user_id', $rep->id))
             ->where('transfers.status', TransferStatus::InTransit);
+    }
+
+    /**
+     * Those on their way for as long as the setting allows, or longer.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeUnconfirmed(Builder $query): void
+    {
+        $hours = (int) Setting::valuesOf(SettingGroup::General)['transfer_unconfirmed_alert_hours'];
+
+        $query->where('transfers.status', TransferStatus::InTransit)->where('transfers.created_at', '<=', now()->subHours($hours));
     }
 
     /**

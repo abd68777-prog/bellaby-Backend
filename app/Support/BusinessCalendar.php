@@ -111,6 +111,22 @@ final readonly class BusinessCalendar
     }
 
     /**
+     * The n-th work day (Y-m-d) from a date on, the date itself included.
+     */
+    public function nthWorkDayFrom(string $date, int $n): string
+    {
+        return $this->nthWorkDay(CarbonImmutable::parse($date), $n, 1);
+    }
+
+    /**
+     * The n-th work day (Y-m-d) back from a date, the date itself included.
+     */
+    public function nthWorkDayBackFrom(string $date, int $n): string
+    {
+        return $this->nthWorkDay(CarbonImmutable::parse($date), $n, -1);
+    }
+
+    /**
      * The instant a number of work hours after another. The contract names no
      * opening times, so every hour of a work day counts.
      */
@@ -162,6 +178,17 @@ final readonly class BusinessCalendar
     public function isDayOff(string $date): bool
     {
         return ! $this->isWorkDay(CarbonImmutable::parse($date));
+    }
+
+    private function nthWorkDay(CarbonImmutable $day, int $n, int $step): string
+    {
+        while (true) {
+            if ($this->isWorkDay($day) && --$n <= 0) {
+                return $day->toDateString();
+            }
+
+            $day = $day->addDays($step);
+        }
     }
 
     /**

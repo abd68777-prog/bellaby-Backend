@@ -107,6 +107,14 @@ class Delivery extends Model
     }
 
     /**
+     * Long overdue, and with no legal file open. Needs `latestDispute` loaded.
+     */
+    public function isStalled(): bool
+    {
+        return $this->daysOverdue() >= self::STALLED_AFTER_DAYS && ! $this->hasOpenDispute();
+    }
+
+    /**
      * An agent's account sees its own deliveries, a user limited to
      * governorates those to the customers in them.
      *
@@ -141,6 +149,20 @@ class Delivery extends Model
     public function scopeOverdue(Builder $query): void
     {
         $query->whereIn('deliveries.status', self::OPEN)->where('deliveries.expected_payment_date', '<', app(BusinessCalendar::class)->today());
+    }
+
+    /**
+     * Those whose `isStalled()` is true.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeStalled(Builder $query): void
+    {
+        $lastDay = CarbonImmutable::parse(app(BusinessCalendar::class)->today())->subDays(self::STALLED_AFTER_DAYS)->toDateString();
+
+        $query->open()
+            ->where('deliveries.expected_payment_date', '<=', $lastDay)
+            ->whereDoesntHave('latestDispute', fn (Builder $dispute) => $dispute->whereNotIn('disputes.status', DisputeStatus::closed()));
     }
 
     /**

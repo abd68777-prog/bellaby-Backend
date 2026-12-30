@@ -18,7 +18,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 
 class ExpiryAlertController extends Controller
 {
@@ -32,12 +31,8 @@ class ExpiryAlertController extends Controller
             ->when($request->filled('location_id'), fn (Builder $query) => $query->whereKey($request->integer('location_id')))
             ->select('id');
 
-        // Expired stock that is still there is the most urgent of all.
-        $rows = DB::query()
-            ->fromSub(Balances::query(), 's')
+        $rows = Balances::expiringBy($today->addDays($days)->toDateString())
             ->whereIn('s.location_id', $locations)
-            ->where('s.quantity', '>', 0)
-            ->where('s.expiry_date', '<=', $today->addDays($days)->format('Y-m-d'))
             ->orderBy('s.expiry_date')
             ->orderBy('s.batch_id')
             ->orderBy('s.location_id')

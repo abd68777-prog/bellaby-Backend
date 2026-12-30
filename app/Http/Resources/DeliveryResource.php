@@ -56,7 +56,7 @@ class DeliveryResource extends JsonResource
             'dispute_id' => $dispute?->id,
             'created_by' => new UserRefResource($this->creator),
             'days_overdue' => $daysOverdue,
-            'is_stalled' => $daysOverdue >= Delivery::STALLED_AFTER_DAYS && ! $this->hasOpenDispute(),
+            'is_stalled' => $this->isStalled(),
             // The legal file is confidential: an agent learns its number only.
             'dispute' => $dispute === null || ! $viewer instanceof User || $viewer->agent_id !== null ? null : [
                 'id' => $dispute->id,

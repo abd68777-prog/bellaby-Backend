@@ -7,6 +7,7 @@ use App\Http\Resources\ItemRefResource;
 use App\Models\Item;
 use App\Support\BusinessCalendar;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -20,24 +21,20 @@ final readonly class LowStock
     public function __construct(private BusinessCalendar $calendar) {}
 
     /**
+     * How many there are, without working out since when.
+     */
+    public function count(): int
+    {
+        return $this->below($this->totals())->count();
+    }
+
+    /**
      * @return list<array{item: ItemRefResource, warehouse_quantity: int, min_stock: ?int, since: string}>
      */
     public function alerts(): array
     {
-        $totals = DB::query()
-            ->fromSub(Balances::query(), 's')
-            ->whereIn('s.location_id', $this->warehouses())
-            ->groupBy('s.item_id')
-            ->selectRaw('s.item_id, SUM(s.quantity) AS total')
-            ->pluck('total', 'item_id');
-
-        $low = Item::query()
-            ->where('is_active', true)
-            ->where('min_stock', '>', 0)
-            ->orderBy('name')
-            ->orderBy('id')
-            ->get()
-            ->filter(fn (Item $item): bool => (int) ($totals[$item->id] ?? 0) < $item->min_stock);
+        $totals = $this->totals();
+        $low = $this->below($totals);
 
         if ($low->isEmpty()) {
             return [];
@@ -51,6 +48,36 @@ final readonly class LowStock
             'min_stock' => $item->min_stock,
             'since' => $this->since($item, $changes->get($item->id, collect())),
         ])->values()->all();
+    }
+
+    /**
+     * What is available in all the warehouses, by item.
+     *
+     * @return Collection<array-key, mixed>
+     */
+    private function totals(): Collection
+    {
+        return DB::query()
+            ->fromSub(Balances::query(), 's')
+            ->whereIn('s.location_id', $this->warehouses())
+            ->groupBy('s.item_id')
+            ->selectRaw('s.item_id, SUM(s.quantity) AS total')
+            ->pluck('total', 'item_id');
+    }
+
+    /**
+     * @param  Collection<array-key, mixed>  $totals
+     * @return EloquentCollection<int, Item>
+     */
+    private function below(Collection $totals): EloquentCollection
+    {
+        return Item::query()
+            ->where('is_active', true)
+            ->where('min_stock', '>', 0)
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (Item $item): bool => (int) ($totals[$item->id] ?? 0) < $item->min_stock);
     }
 
     /**

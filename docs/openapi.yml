@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.12.0
+  version: 4.13.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,20 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.13.0 (كانون الأول 2026)
+
+
+    - `GET /dashboard/summary`: أزيل `from` و`to` (اللوحة لشهر واحد، والفترات الحرة في التقارير)، ولكل لوحة فلاترها، وأضيف 422. عُرّفت خانات اللوحات في مخططاتها.
+
+    - لوحات الأدوار: `my_open_tasks_count` و`missing_expenses_count` لا يُرسلان حتى تُبنى المهام والمصاريف. لا خطط بعد: `has_plan` بقيمة false، والأهداف ونسبها null.
+
+    - `GET /dashboard/executive`: أضيف 422. القوائم فارغة حتى تُبنى أقسامها، والعامل الآن حالة الشهر والقرارات المعلّقة.
+
+    - `GET /dashboard/coverage`: الشهر الجاري افتراضًا، وأضيف 422، وعُرّفت النسب الأربع ومجاميعها.
+
+    - `month_in_future` يشمل اللوحات.
 
 
     ## تغييرات 4.12.0 (كانون الأول 2026)
@@ -7820,8 +7834,6 @@ paths:
       - {$ref: '#/components/parameters/GovernorateId'}
       - {$ref: '#/components/parameters/AgentId'}
       - {$ref: '#/components/parameters/RepId'}
-      - {$ref: '#/components/parameters/From'}
-      - {$ref: '#/components/parameters/To'}
       - name: kind
         in: query
         schema:
@@ -7841,14 +7853,19 @@ paths:
                   data: {$ref: '#/components/schemas/DashboardSummary'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `dashboard.warehouse` أو `dashboard.supervisor` أو `dashboard.sales_manager` أو `dashboard.scientific_manager` أو `dashboard.accounting`
-        أو `dashboard.agent`. يرجع لوحة دور المستخدم بأعداد جاهزة (لا تجلب الواجهة القوائم لعدّها). النطاق على الخادم. `kind` اختياري لمن يحمل أكثر من مفتاح.'
+        أو `dashboard.agent`. يرجع لوحة دور المستخدم بأعداد جاهزة (لا تجلب الواجهة القوائم لعدّها). النطاق على الخادم. `kind` اختياري لمن يحمل أكثر من مفتاح، وبدونه ترجع أول لوحة يملكها بترتيب القائمة. `kind` لا يملك المستخدم مفتاحه: 403.
+
+        الفلاتر: `warehouse` بلا فلاتر. `supervisor`: `rep_id` و`governorate_id`. `sales_manager` و`accounting`: `month` و`agent_id` و`governorate_id`. `scientific_manager`: `month` و`rep_id` و`governorate_id`. `agent`: `month`. فلتر ليس للوحة، ومنه `from` و`to`: 422 تحت اسمه.
+
+        `month`: الشهر الجاري افتراضًا، وشهر لم يبدأ: 422 `month_in_future`. `governorate_id`: محافظة العميل في المبيعات والتحصيل، ومحافظة الجهة في الزيارات والجهات، ومحافظات المندوب في الدوام والتقارير والإجازات وطلبات العينات، ومحافظات الوكيل في إرجاعه.'
       x-permissions: [dashboard.warehouse, dashboard.supervisor, dashboard.sales_manager, dashboard.scientific_manager, dashboard.accounting, dashboard.agent]
   /dashboard/executive:
     get:
       tags: [Dashboards & Reports]
       summary: لوحة المدير التنفيذي (للعرض لا للتقييم)
-      description: 'الصلاحية: `dashboard.executive`.'
+      description: 'الصلاحية: `dashboard.executive`. القوائم والمصاريف فارغة حتى تُبنى أقسامها (المهام والأهداف والنقاط والمصاريف). شهر لم يبدأ: 422 `month_in_future`.'
       parameters:
       - name: month
         in: query
@@ -7865,6 +7882,7 @@ paths:
                   data: {$ref: '#/components/schemas/ExecutiveDashboard'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [dashboard.executive]
   /dashboard/coverage:
     get:
@@ -7894,8 +7912,11 @@ paths:
                       collection_rate_pct: {type: number}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [dashboard.executive, dashboard.sales_manager, dashboard.scientific_manager]
-      description: 'الصلاحية: `dashboard.executive` أو `dashboard.sales_manager` أو `dashboard.scientific_manager`.'
+      description: 'الصلاحية: `dashboard.executive` أو `dashboard.sales_manager` أو `dashboard.scientific_manager`. سطر لكل محافظة بترتيب ثابت، والشهر الجاري افتراضًا، وشهر لم يبدأ: 422 `month_in_future`.
+
+        `totals`: مجموع البسط ÷ مجموع المقام لكل المحافظات، لا متوسط النسب. نسبة بلا مقام: 0.'
   /accounting/attendance-report:
     get:
       tags: [Dashboards & Reports]
@@ -12210,11 +12231,12 @@ components:
             id: {type: integer}
             name: {type: string}
             class: {$ref: '#/components/schemas/RegionClass'}
-        active_customers: {type: integer}
-        visited_points_pct: {type: number}
-        products_available_pct: {type: number}
-        reorder_rate_pct: {type: number}
-        collection_rate_pct: {type: number}
+          description: منطقة المحافظة في ذلك الشهر
+        active_customers: {type: integer, description: العملاء الذين استلموا تسليمًا في الشهر (الملغى لا يُحسب)}
+        visited_points_pct: {type: number, description: 'الجهات التي لها زيارة منتهية غير مرفوضة في الشهر ÷ الجهات الفعّالة الآن'}
+        products_available_pct: {type: number, description: 'المنتجات الفعّالة الموجودة برصيد وكلاء المحافظة الفعّالين ÷ كل المنتجات الفعّالة. الدفعة المنتهية أو الموقوفة لا تُحسب، والشهر الماضي برصيد آخر يوم فيه'}
+        reorder_rate_pct: {type: number, description: 'العملاء النشطون الذين لهم تسليم أقدم، في الشهر نفسه أو قبله ÷ العملاء النشطون'}
+        collection_rate_pct: {type: number, description: 'المسدد ÷ المستحق في الشهر، كما في `GET /receivables`، بمحافظة العميل'}
       description: التغطية مؤشر محسوب لكل محافظة
     ReportResult:
       type: object
@@ -12956,13 +12978,13 @@ components:
       description: مفاتيح قوائم الإعدادات. القيمة النظامية «سحب دفعة» (`system_key = BATCH_RECALL`) في return_reasons وagent_return_reasons.
     WarehouseDashboard:
       type: object
-      description: W01 (اللوجستي؛ وعامل المستودع يرى my_* وحدها)
+      description: W01 (حامل `transfers.create`؛ ومن لا يملكه، كعامل المستودع، تصله my_* وحدها)
       properties:
         kind:
           type: string
           enum: [warehouse]
         low_stock_count: {type: integer, description: أصناف تحت الحد الأدنى}
-        expiring_batches_count: {type: integer, description: دفعات في المستودع خلال expiry_alert_days}
+        expiring_batches_count: {type: integer, description: دفعات لها رصيد متوفر في المستودعات وتنتهي خلال expiry_alert_days أو انتهت}
         transfers_unconfirmed_count: {type: integer, description: صرف بالطريق ≥ transfer_unconfirmed_alert_hours}
         agent_returns_in_transit_count: {type: integer}
         stock_counts_in_progress_count: {type: integer}
@@ -12970,8 +12992,8 @@ components:
         sample_requests_new_count: {type: integer}
         withdraw_requests_open_count: {type: integer}
         damage_pending_count: {type: integer}
-        my_open_tasks_count: {type: integer}
-        my_assigned_counts_count: {type: integer}
+        my_open_tasks_count: {type: integer, description: لا يُرسل حتى تُبنى المهام}
+        my_assigned_counts_count: {type: integer, description: جرود مسندة إليّ قيد العدّ}
       required: [kind]
     SupervisorDashboard:
       type: object
@@ -12981,19 +13003,19 @@ components:
           type: string
           enum: [supervisor]
         work_date: {type: string, format: date}
-        is_holiday: {type: boolean}
-        visits_today: {type: integer}
-        planned_visits_today: {type: integer}
+        is_holiday: {type: boolean, description: جمعة أو عطلة رسمية}
+        visits_today: {type: integer, description: المنتهية غير المرفوضة}
+        planned_visits_today: {type: integer, description: مجموع ما خططه من بدأ يومه}
         reps_total: {type: integer, description: المندوبون الفعّالون في النطاق}
         reps_started_today: {type: integer}
         reps_on_leave_today: {type: integer}
-        reports_pending_rating: {type: integer}
-        nearest_rating_due_at: {type: string, format: date-time, nullable: true}
-        reports_overdue_rating: {type: integer}
-        leaves_pending: {type: integer}
+        reports_pending_rating: {type: integer, description: 'كل ما لم يُقيّم، ومنه المتأخر'}
+        nearest_rating_due_at: {type: string, format: date-time, nullable: true, description: أقرب مهلة لم تنته}
+        reports_overdue_rating: {type: integer, description: ما انتهت مهلته بلا تقييم}
+        leaves_pending: {type: integer, description: 'المعلّقة التي قرارها للمستخدم، كما في `GET /leaves?scope=to_decide`'}
         attendance_alerts:
           type: object
-          description: آخر 5 أيام عمل
+          description: آخر 5 أيام عمل منتهية (لا اليوم)، بحساب تقرير الدوام. `since` أولها
           properties:
             short_days: {type: integer}
             absences: {type: integer}
@@ -13002,7 +13024,7 @@ components:
       required: [kind]
     SalesManagerDashboard:
       type: object
-      description: M01
+      description: M01. ما هو مستحق أو متعثر أو معلّق فبحاله اليوم، ولو كان الشهر ماضيًا
       properties:
         kind:
           type: string
@@ -13016,26 +13038,27 @@ components:
             target: {type: number, nullable: true}
             actual: {type: number, nullable: true}
             achievement_pct: {type: number, nullable: true}
-          description: مبيعات الشهر (قيمة تقديرية) مقابل الهدف؛ أرقام للرسم
+          description: مبيعات الشهر (قيمة تقديرية بعد المرتجع المقبول، بلا الملغى) مقابل الهدف؛ أرقام للرسم
         new_customers:
           type: object
           properties:
             target: {type: number, nullable: true}
             actual: {type: number, nullable: true}
             achievement_pct: {type: number, nullable: true}
+          description: بشهر أول تسليم للعميل
         manager_visits:
           type: object
           properties:
             target: {type: number, nullable: true}
             actual: {type: number, nullable: true}
             achievement_pct: {type: number, nullable: true}
-        collection_rate_pct: {type: number, description: على كل الوكلاء بالنطاق}
+        collection_rate_pct: {type: number, description: 'على كل الوكلاء بالنطاق، بموعد الاستحقاق كما في `GET /receivables`'}
         unpaid_value: {$ref: '#/components/schemas/Money'}
         overdue_value: {$ref: '#/components/schemas/Money'}
-        stalled_deliveries_count: {type: integer}
-        reorder_rate_pct: {type: number, description: إعادة الطلب الكلية}
-        pending_decisions_count: {type: integer}
-        returns_pending_count: {type: integer}
+        stalled_deliveries_count: {type: integer, description: 'كما في `is_stalled` في التسليم'}
+        reorder_rate_pct: {type: number, description: 'إعادة الطلب الكلية، بتعريف CoverageLine'}
+        pending_decisions_count: {type: integer, description: قرارات المستخدم نفسه؛ لا تتأثر بالفلاتر}
+        returns_pending_count: {type: integer, description: مرتجعات الصيدليات وإرجاعات الوكلاء بلا قرار؛ بلا التالف}
       required: [kind]
     ScientificDashboard:
       type: object
@@ -13053,7 +13076,7 @@ components:
             target: {type: number, nullable: true}
             actual: {type: number, nullable: true}
             achievement_pct: {type: number, nullable: true}
-          description: هدف VISITS
+          description: هدف VISITS. الفعلي = المنتهية غير المرفوضة في الشهر
         category_visits:
           type: object
           properties:
@@ -13075,15 +13098,15 @@ components:
             actual: {type: number, nullable: true}
             achievement_pct: {type: number, nullable: true}
           description: مجموع ITEM_SAMPLES
-        visits_today: {type: integer}
+        visits_today: {type: integer, description: اليوم مهما كان `month`، وكذلك ما يليه من عدد المندوبين}
         reps_started_today: {type: integer}
         reps_total: {type: integer}
-        visited_points_pct: {type: number}
-        sample_requests_open_count: {type: integer}
+        visited_points_pct: {type: number, description: 'بتعريف CoverageLine. مع `rep_id`: ما زاره هو ÷ الجهات الفعّالة في محافظاته'}
+        sample_requests_open_count: {type: integer, description: 'الجديدة (NEW) مما يراه المستخدم في `GET /sample-requests`'}
       required: [kind]
     AccountingDashboard:
       type: object
-      description: I11
+      description: I11. غير المسدد والمتأخر والإجازات بحالها اليوم
       properties:
         kind:
           type: string
@@ -13092,17 +13115,22 @@ components:
         month_status:
           type: string
           enum: [OPEN, WAITING, CLOSED]
-        fifth_work_day: {type: string, format: date}
-        missing_expenses_count: {type: integer}
-        collected_value_month: {$ref: '#/components/schemas/Money'}
+          description: كما في MonthClosing
+        fifth_work_day: {type: string, format: date, description: خامس يوم عمل من الشهر التالي}
+        missing_expenses_count: {type: integer, description: لا يُرسل حتى تُبنى المصاريف}
+        collected_value_month:
+          type: string
+          allOf:
+          - {$ref: '#/components/schemas/Money'}
+          description: ما تأكد تحصيله خلال الشهر مهما كان موعد استحقاقه
         deliveries_value_month: {$ref: '#/components/schemas/Money'}
         unpaid_value: {$ref: '#/components/schemas/Money'}
         overdue_value: {$ref: '#/components/schemas/Money'}
-        leaves_pending_count: {type: integer}
+        leaves_pending_count: {type: integer, description: كل المعلّقة في الشركة، للاطلاع؛ لا تتأثر بالفلاتر}
       required: [kind]
     AgentDashboard:
       type: object
-      description: A01 (الوكيل نفسه)
+      description: A01 (الوكيل نفسه). المستحق والمخزون وما بالطريق بحاله اليوم
       properties:
         kind:
           type: string
@@ -13116,9 +13144,9 @@ components:
         due_soon_count: {type: integer, description: يستحق خلال payment_alert_days_before (3 أيام)}
         collection_rate_pct_month: {type: number}
         transfers_in_transit: {type: integer}
-        returns_pending: {type: integer}
-        stock_total: {type: integer}
-        expiring_quantity: {type: integer}
+        returns_pending: {type: integer, description: مرتجعات صيدلياته وإرجاعاته بلا قرار}
+        stock_total: {type: integer, description: المتوفر}
+        expiring_quantity: {type: integer, description: المتوفر مما ينتهي خلال expiry_alert_days أو انتهى}
       required: [kind]
     NotificationType:
       type: string
@@ -13248,7 +13276,7 @@ components:
           نفسه, item_inactive: سعر لصنف معطّل, price_already_started: إلغاء فترة سعر بدأت, role_platform_mismatch: نوع الحساب لا يطابق منصة الدور, email_taken: البريد
           مستعمل, phone_taken: الهاتف مستعمل, already_handled: المحاولة عولجت مسبقًا, already_lifted: الحظر مرفوع مسبقًا, block_duplicate: حظر ساري للقيمة
           نفسها, already_expired: الوثيقة منتهية فعلًا, submission_empty: تسليم مهمة بلا ملاحظة ولا مرفق, revision_pending: يوجد تعديل خطة معلّق, leave_overlap: تداخل
-          مع إجازة معلّقة أو معتمدة, month_in_future: تقرير أو خصم لشهر لم يبدأ, transfer_cancelled: تأكيد استلام لصرف ملغى (REJECTED), transfer_already_received: 'الصرف
+          مع إجازة معلّقة أو معتمدة, month_in_future: تقرير أو لوحة أو خصم لشهر لم يبدأ, transfer_cancelled: تأكيد استلام لصرف ملغى (REJECTED), transfer_already_received: 'الصرف
           مستلم من قبل (DUPLICATE: نجاح)', withdraw_cancelled: تسليم لطلب سحب ملغى, withdraw_quantity_exceeds: كمية تسليم السحب أكبر من المطلوب, report_session_not_found: تقرير
           لجلسة غير موجودة}
       x-http: {unauthenticated: '401', forbidden: '403', not_found: '404', validation_failed: '422', too_many_requests: '429', phone_not_registered: '404',
