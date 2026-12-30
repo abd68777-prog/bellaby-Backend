@@ -9,6 +9,7 @@ use App\Enums\DeptRequestStatus;
 use App\Enums\DisputeStatus;
 use App\Enums\FlagStatus;
 use App\Enums\LeaveStatus;
+use App\Enums\LegalDocumentVersionKind;
 use App\Enums\RatingScale;
 use App\Enums\Responsibility;
 use App\Enums\ReturnStatus;
@@ -32,6 +33,8 @@ use App\Models\Dispute;
 use App\Models\Flag;
 use App\Models\Governorate;
 use App\Models\Leave;
+use App\Models\LegalDocument;
+use App\Models\LegalDocumentVersion;
 use App\Models\Location;
 use App\Models\ManualRating;
 use App\Models\SecurityEvent;
@@ -362,9 +365,38 @@ class IndicatorsTest extends ScoringTestCase
         $this->assertSame(0.0, (float) $this->rawValue('dispute_handling', $this->person(SystemRole::Legal, 'هدى', ['created_at' => '2026-11-01 09:00:00']), '2026-12'));
     }
 
+    public function test_legals_renewals(): void
+    {
+        $legal = $this->person(SystemRole::Legal, 'رنا');
+        $document = fn (string $lastDay, array $state = []): LegalDocument => LegalDocument::factory()->create(['expires_on' => $lastDay, 'created_at' => '2026-02-01 09:00:00', ...$state]);
+        $renew = fn (LegalDocument $document, string $at, string $until, int $version = 2, LegalDocumentVersionKind $kind = LegalDocumentVersionKind::Renewal) => LegalDocumentVersion::factory()->create([
+            'legal_document_id' => $document->id, 'version' => $version, 'kind' => $kind, 'expires_on' => $until, 'created_at' => $at,
+        ]);
+
+        // Renewed long before, and at the last moment of its last day.
+        $renew($document('2027-02-28'), '2026-12-01 09:00:00', '2028-02-28');
+        $renew($document('2027-02-10'), '2027-02-10 20:59:59', '2028-02-10');
+        // A moment late, amended alone, and never touched.
+        $renew($document('2027-02-10'), '2027-02-10 21:00:00', '2028-02-10');
+        $renew($document('2027-02-10'), '2027-02-05 09:00:00', '2027-02-10', kind: LegalDocumentVersionKind::Amendment);
+        $document('2027-02-01');
+        // Not counted: left on purpose, entered when it was over, and of other months.
+        $document('2027-02-10', ['intentionally_expired_at' => '2027-02-10 09:00:00', 'intentional_expiry_reason' => 'x']);
+        $document('2027-02-10', ['created_at' => '2027-02-11 09:00:00']);
+        $document('2027-01-31');
+        $document('2027-03-01');
+
+        $this->assertSame(40.0, (float) $this->rawValue('document_renewal', $legal));
+        // Today is the 10th of March: what is due today may be renewed yet.
+        $document('2027-03-10');
+        $this->assertSame(0.0, (float) $this->rawValue('document_renewal', $legal, '2027-03'));
+        $renew($document('2027-03-09'), '2027-03-08 09:00:00', '2028-03-09');
+        $this->assertSame(50.0, (float) $this->rawValue('document_renewal', $legal, '2027-03'));
+    }
+
     public function test_a_month_without_disputes_or_requests_is_not_measured(): void
     {
-        $this->assertIndicators(['response_speed' => null, 'dispute_handling' => null], $this->person(SystemRole::Legal, 'رنا'));
+        $this->assertIndicators(['document_renewal' => null, 'response_speed' => null, 'dispute_handling' => null], $this->person(SystemRole::Legal, 'رنا'));
     }
 
     private function rawValue(string $kpi, User $user, string $month = self::MONTH): int|float|null
