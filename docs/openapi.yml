@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.18.0
+  version: 4.19.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,18 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.19.0 (كانون الأول 2026)
+
+
+    - مسارات `/department-requests` عاملة. المدير التنفيذي يرى طلبات كل الأقسام دون قرار فيها.
+
+    - `POST /department-requests/{id}/complete`: مهمة مربوطة لم تنته 409 `linked_tasks_open`. وأضيف 422 هنا وفي القائمة.
+
+    - `reply` نص القبول أو الرفض (1000 حرف)، ونص الإغلاق في `completion_note`. `linked_tasks` لا تُرسل للقسم الطالب.
+
+    - `POST /tasks`: `department_request_id` لطلب قيد التنفيذ، من رئيس القسم المطلوب منه، والمكلَّف من القسم نفسه. وإعادة إسنادها ضمن القسم.
 
 
     ## تغييرات 4.18.0 (كانون الأول 2026)
@@ -6864,7 +6876,7 @@ paths:
     post:
       tags: [Tasks & Requests]
       summary: إعادة إسناد (→ NEW)
-      description: 'الصلاحية: `tasks.view`. المُسند. لا يُحسب على السابق ما بعد إعادة الإسناد. في NEW وIN_PROGRESS وحدهما (SUBMITTED: 409 `invalid_status`).
+      description: 'الصلاحية: `tasks.view`. المُسند. لا يُحسب على السابق ما بعد إعادة الإسناد. المربوطة بطلب تبقى ضمن قسمها. في NEW وIN_PROGRESS وحدهما (SUBMITTED: 409 `invalid_status`).
         `due_at` إلزامي إن مضى موعد المهمة، واختياري قبله فيبقى الموعد. المكلَّف نفسه أو من ليس في /me/assignees: 422 `assignee_not_allowed`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
@@ -7100,8 +7112,9 @@ paths:
                       items: {$ref: '#/components/schemas/DepartmentRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       description: 'الصلاحية: `department_requests.view`. الواردة يراها كل موظفي القسم المطلوب منه، ويقرّر رئيسه وحده؛ الصادرة يراها رئيس القسم الطالب.
-        لا إنشاء هنا: الطلبات من «الاحتياجات من الأقسام الأخرى» في التقرير الدوري.'
+        لا إنشاء هنا: الطلبات من «الاحتياجات من الأقسام الأخرى» في التقرير الدوري. المدير التنفيذي يرى طلبات كل الأقسام بلا `direction`. الأحدث أولًا، و`q` في المطلوب.'
       x-permissions: [department_requests.view]
   /department-requests/{id}:
     get:
@@ -7128,7 +7141,7 @@ paths:
       tags: [Tasks & Requests]
       summary: قبول (→ IN_PROGRESS) أو رفض بسبب
       description: 'الصلاحية: `department_requests.view`. رئيس القسم المطلوب منه. الطلبات تُنشأ من «الاحتياجات من الأقسام الأخرى» عند إرسال التقرير الدوري.
-        `reply` إلزامي مع REJECTED (يحفظ في reject_reason)، واختياري مع القبول. المهمة المربوطة تُسند لأعضاء القسم المطلوب منه.'
+        `reply` إلزامي مع REJECTED (يحفظ في reject_reason)، واختياري مع القبول. ليس الطلب OPEN: 409. المهمة المربوطة تُسند لأعضاء القسم المطلوب منه.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -7141,7 +7154,7 @@ paths:
                 decision:
                   type: string
                   enum: [ACCEPTED, REJECTED]
-                reply: {type: string}
+                reply: {type: string, nullable: true, maxLength: 1000}
               required: [decision]
       responses:
         '200':
@@ -7175,7 +7188,7 @@ paths:
             schema:
               type: object
               properties:
-                reply: {type: string}
+                reply: {type: string, nullable: true, maxLength: 1000, description: يحفظ في completion_note}
       responses:
         '200':
           description: OK
@@ -7188,13 +7201,14 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
         '409':
-          description: الحالة الحالية لا تسمح بهذا الإجراء (invalid_status)
+          description: invalid_status (ليس IN_PROGRESS) / linked_tasks_open
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
       x-permissions: [department_requests.view]
-      description: 'الصلاحية: `department_requests.view`.'
+      description: 'الصلاحية: `department_requests.view`. رئيس القسم المطلوب منه. لا يُغلق قبل أن تصير كل مهمة مربوطة APPROVED أو RESOLVED.'
   /periodic-reports:
     get:
       tags: [Periodic Reports & Plans]
@@ -11699,7 +11713,7 @@ components:
         priority: {$ref: '#/components/schemas/Priority'}
         assignee_id: {type: integer, description: من GET /me/assignees}
         due_at: {type: string, format: date-time, description: 'تاريخ ووقت؛ الواجهة تجوز اختيار اليوم وحده فترسل 23:59 بتوقيت دمشق'}
-        department_request_id: {type: integer, nullable: true}
+        department_request_id: {type: integer, nullable: true, description: طلب IN_PROGRESS وصل قسم المُسند وهو رئيسه. المكلَّف عندها من القسم نفسه}
         attachments:
           type: array
           items: {type: string, format: uuid}
@@ -11737,13 +11751,13 @@ components:
         due_date: {type: string, format: date, nullable: true}
         status: {$ref: '#/components/schemas/DeptRequestStatus'}
         is_overdue: {type: boolean, description: due_date مضى والحالة OPEN أو IN_PROGRESS}
-        reply: {type: string, nullable: true}
+        reply: {type: string, nullable: true, description: نص القبول أو الرفض}
         handled_by:
           type: object
           allOf:
           - {$ref: '#/components/schemas/UserRef'}
           nullable: true
-        linked_tasks_count: {type: integer, description: للقسم المطلوب منه فقط, nullable: true}
+        linked_tasks_count: {type: integer, description: للقسم المطلوب منه والمدير التنفيذي، وnull للقسم الطالب, nullable: true}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
         decided_at: {type: string, format: date-time, nullable: true}
@@ -11759,7 +11773,7 @@ components:
               title: {type: string}
               status: {$ref: '#/components/schemas/TaskStatus'}
               assignee: {$ref: '#/components/schemas/UserRef'}
-          description: في التفاصيل وحدها
+          description: في التفاصيل وحدها، ولا تُرسل للقسم الطالب
     PlanTarget:
       type: object
       properties:
@@ -13463,7 +13477,7 @@ components:
         min_above_latest, already_reversed, exceeds_requested, item_not_requested, count_in_progress, count_has_no_lines, batch_already_suspended, batch_not_suspended,
         rating_locked, visit_point_disabled, both_points_linked, already_referred, customer_duplicate_name, holiday_in_past, holiday_duplicate, item_inactive,
         price_already_started, role_platform_mismatch, email_taken, phone_taken, already_handled, already_lifted, block_duplicate, already_expired, submission_empty,
-        revision_pending, leave_overlap, month_in_future, transfer_cancelled, transfer_already_received, withdraw_cancelled, withdraw_quantity_exceeds,
+        revision_pending, linked_tasks_open, leave_overlap, month_in_future, transfer_cancelled, transfer_already_received, withdraw_cancelled, withdraw_quantity_exceeds,
         report_session_not_found]
       x-enum-labels: {unauthenticated: غير مسجّل أو التوكن منتهٍ, forbidden: لا صلاحية, not_found: غير موجود أو خارج النطاق, validation_failed: خطأ تحقق؛
           التفاصيل في errors بمفاتيح Laravel, too_many_requests: تجاوز حد الطلبات (Retry-After), phone_not_registered: «هذا الرقم غير مسجّل كمندوب», otp_invalid: رمز
@@ -13488,7 +13502,7 @@ components:
           مسبقًا, customer_duplicate_name: عميل بالاسم نفسه عند الوكيل نفسه, holiday_in_past: حذف أو إضافة عطلة يومها مضى, holiday_duplicate: عطلة بالتاريخ
           نفسه, item_inactive: سعر لصنف معطّل, price_already_started: إلغاء فترة سعر بدأت, role_platform_mismatch: نوع الحساب لا يطابق منصة الدور, email_taken: البريد
           مستعمل, phone_taken: الهاتف مستعمل, already_handled: المحاولة عولجت مسبقًا, already_lifted: الحظر مرفوع مسبقًا, block_duplicate: حظر ساري للقيمة
-          نفسها, already_expired: الوثيقة منتهية فعلًا, submission_empty: تسليم مهمة بلا ملاحظة ولا مرفق, revision_pending: يوجد تعديل خطة معلّق, leave_overlap: تداخل
+          نفسها, already_expired: الوثيقة منتهية فعلًا, submission_empty: تسليم مهمة بلا ملاحظة ولا مرفق, revision_pending: يوجد تعديل خطة معلّق, linked_tasks_open: مهام مربوطة بالطلب لم تنته, leave_overlap: تداخل
           مع إجازة معلّقة أو معتمدة, month_in_future: تقرير أو لوحة أو خصم أو نقاط لشهر لم يبدأ, transfer_cancelled: تأكيد استلام لصرف ملغى (REJECTED), transfer_already_received: 'الصرف
           مستلم من قبل (DUPLICATE: نجاح)', withdraw_cancelled: تسليم لطلب سحب ملغى, withdraw_quantity_exceeds: كمية تسليم السحب أكبر من المطلوب, report_session_not_found: تقرير
           لجلسة غير موجودة}
@@ -13504,6 +13518,6 @@ components:
         batch_already_suspended: '409', batch_not_suspended: '409', rating_locked: '409', visit_point_disabled: '409', both_points_linked: '409', already_referred: '409',
         customer_duplicate_name: '422', holiday_in_past: 409/422, holiday_duplicate: '422', item_inactive: '409', price_already_started: '409', role_platform_mismatch: '422',
         email_taken: '422', phone_taken: '422', already_handled: '409', already_lifted: '409', block_duplicate: '422', already_expired: '409', submission_empty: '422',
-        revision_pending: '409', leave_overlap: '422', month_in_future: '422', transfer_cancelled: sync, transfer_already_received: sync, withdraw_cancelled: sync,
+        revision_pending: '409', linked_tasks_open: '409', leave_overlap: '422', month_in_future: '422', transfer_cancelled: sync, transfer_already_received: sync, withdraw_cancelled: sync,
         withdraw_quantity_exceeds: sync, report_session_not_found: sync}
       description: كل رموز `code` في العقد مع حالتها HTTP (`x-http`) ومعناها (`x-enum-labels`). رسائل `message` عربية جاهزة للعرض.

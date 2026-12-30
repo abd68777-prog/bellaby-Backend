@@ -51,8 +51,7 @@ class TaskResource extends JsonResource
             ])->all(),
             'created_at' => $this->created_at->toIso8601ZuluString(),
             'started_at' => $this->started_at?->toIso8601ZuluString(),
-            // The requests have no table yet (BE-43).
-            'department_request' => null,
+            'department_request' => $this->departmentRequest?->only(['id', 'description', 'from_department']),
         ];
     }
 

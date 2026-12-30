@@ -4,6 +4,8 @@ namespace App\Actions;
 
 use App\Enums\AuditAction;
 use App\Enums\DeductionSource;
+use App\Enums\Department;
+use App\Enums\DeptRequestStatus;
 use App\Enums\ErrorCode;
 use App\Enums\NotificationType;
 use App\Enums\Priority;
@@ -14,6 +16,7 @@ use App\Enums\TaskSubmissionDecision;
 use App\Exceptions\ApiException;
 use App\Http\Resources\UserRefResource;
 use App\Models\Deduction;
+use App\Models\DepartmentRequest;
 use App\Models\PeriodicReport;
 use App\Models\Task;
 use App\Models\TaskResolution;
@@ -23,6 +26,7 @@ use App\Notifications\UserNotification;
 use App\Support\BusinessCalendar;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -38,19 +42,21 @@ final readonly class SaveTask
     ) {}
 
     /**
-     * @param  array{title: string, description?: ?string, priority?: ?string, assignee_id: int|string, due_at: string, attachments?: ?list<string>}  $data  Validated.
+     * @param  array{title: string, description?: ?string, priority?: ?string, assignee_id: int|string, due_at: string, department_request_id?: int|string|null, attachments?: ?list<string>}  $data  Validated.
      *
-     * @throws ApiException When the assignee is not of the user's team.
+     * @throws ApiException When the assignee is not of the user's team, or the request is not theirs to work on.
      */
     public function create(User $assigner, array $data): Task
     {
         return DB::transaction(function () use ($assigner, $data): Task {
-            $assignee = $this->assigneeOf($assigner, (int) $data['assignee_id']);
+            $request = isset($data['department_request_id']) ? $this->requestOf($assigner, (int) $data['department_request_id']) : null;
+            $assignee = $this->assigneeOf($assigner, (int) $data['assignee_id'], within: $request?->to_department);
             $task = Task::query()->create([
                 'title' => $data['title'],
                 'description' => $data['description'] ?? null,
                 'priority' => $data['priority'] ?? Priority::Normal,
-                'source' => TaskSource::Manual,
+                'source' => $request === null ? TaskSource::Manual : TaskSource::DepartmentRequest,
+                'department_request_id' => $request?->id,
                 'status' => TaskStatus::New,
                 'assigned_by' => $assigner->id,
                 'assignee_id' => $assignee->id,
@@ -187,7 +193,7 @@ final readonly class SaveTask
         return $this->change($task, function (Task $task) use ($user, $data): void {
             $this->ensureIs($user, $task->assigned_by);
             $this->ensureStatus($task, Task::WITH_ASSIGNEE);
-            $assignee = $this->assigneeOf($user, (int) $data['assignee_id'], except: $task->assignee_id);
+            $assignee = $this->assigneeOf($user, (int) $data['assignee_id'], except: $task->assignee_id, within: $task->departmentRequest?->to_department);
 
             if (! isset($data['due_at']) && $task->isPastDue()) {
                 throw ValidationException::withMessages(['due_at' => __('validation.custom.due_at.needed_when_past')]);
@@ -318,11 +324,36 @@ final readonly class SaveTask
     }
 
     /**
+     * Locked, so that it is not completed while a task is given for it.
+     *
      * @throws ApiException
      */
-    private function assigneeOf(User $assigner, int $id, ?int $except = null): User
+    private function requestOf(User $assigner, int $id): DepartmentRequest
     {
-        $assignee = $id === $except ? null : User::query()->assignableBy($assigner)->find($id);
+        $request = DepartmentRequest::query()->lockForUpdate()->find($id);
+
+        if ($request === null || ! $request->isAnsweredBy($assigner)) {
+            throw ApiException::forField(ErrorCode::ValidationFailed, 'department_request_id', __('validation.exists', ['attribute' => __('validation.attributes.department_request_id')]));
+        }
+
+        if ($request->status !== DeptRequestStatus::InProgress) {
+            throw ApiException::forField(ErrorCode::ValidationFailed, 'department_request_id', __('validation.department_request_in_progress'));
+        }
+
+        return $request;
+    }
+
+    /**
+     * @param  ?Department  $within  Whose people alone may be given it: a request is the work of the department asked.
+     *
+     * @throws ApiException
+     */
+    private function assigneeOf(User $assigner, int $id, ?int $except = null, ?Department $within = null): User
+    {
+        $assignee = $id === $except ? null : User::query()
+            ->assignableBy($assigner)
+            ->when($within !== null, fn (Builder $users) => $users->where('users.department', $within))
+            ->find($id);
 
         return $assignee ?? throw ApiException::forField(ErrorCode::AssigneeNotAllowed, 'assignee_id');
     }
