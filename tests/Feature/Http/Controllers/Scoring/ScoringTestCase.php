@@ -8,6 +8,8 @@ use App\Enums\TaskSubmissionDecision;
 use App\Models\AttendanceSession;
 use App\Models\Delivery;
 use App\Models\DeliveryLine;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\Task;
 use App\Models\TaskSubmission;
 use App\Models\User;
@@ -130,6 +132,27 @@ abstract class ScoringTestCase extends TestCase
     protected function workedDay(User $rep, string $date, int $hours = 8, array $attributes = []): AttendanceSession
     {
         return AttendanceSession::factory()->closed($hours)->create(['rep_id' => $rep->id, 'started_at' => "{$date} 06:00:00", ...$attributes]);
+    }
+
+    /**
+     * The one category that every month waits for.
+     */
+    protected function transport(): ExpenseCategory
+    {
+        return ExpenseCategory::query()->where('system_key', 'TRANSPORT')->sole();
+    }
+
+    /**
+     * What the accountant enters once a month is over.
+     */
+    protected function expensesOf(string $month, string $enteredAt = '2027-03-05 09:00:00'): Expense
+    {
+        return Expense::factory()->create([
+            'month' => $month,
+            'expense_category_id' => $this->transport()->id,
+            'entered_by' => $this->executive->id,
+            'entered_at' => $enteredAt,
+        ]);
     }
 
     /**

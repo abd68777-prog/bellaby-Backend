@@ -5,6 +5,7 @@ namespace Tests\Feature\Jobs;
 use App\Actions\CloseMonth;
 use App\Actions\SaveDeduction;
 use App\Actions\SaveManualRating;
+use App\Actions\SaveMonthBudget;
 use App\Alerts\MonthClosingWaitingAlert;
 use App\Enums\AuditAction;
 use App\Enums\DeliveryStatus;
@@ -19,6 +20,8 @@ use App\Models\Batch;
 use App\Models\Customer;
 use App\Models\CustomerReturn;
 use App\Models\Deduction;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\Item;
 use App\Models\Location;
 use App\Models\ManualRating;
@@ -44,6 +47,7 @@ class CloseMonthsTest extends ScoringTestCase
     public function test_a_month_is_closed_after_its_fifth_work_day(): void
     {
         $this->startInFebruary();
+        $this->expensesOf(self::MONTH);
         $worker = $this->person(SystemRole::WarehouseWorker, 'باسم', ['created_at' => '2027-02-01 09:00:00']);
         $accountant = $this->person(SystemRole::Accounting, 'هبة', ['created_at' => '2027-02-01 09:00:00']);
         ManualRating::factory()->create(['user_id' => $accountant->id, 'month' => self::MONTH, 'score' => RatingScale::VeryGood]);
@@ -71,6 +75,8 @@ class CloseMonthsTest extends ScoringTestCase
 
     public function test_a_missing_rating_holds_the_month_and_those_after_it(): void
     {
+        $this->expensesOf('2027-01');
+        $this->expensesOf(self::MONTH);
         $accountant = $this->person(SystemRole::Accounting, 'هبة');
         ManualRating::factory()->create(['user_id' => $accountant->id, 'month' => self::MONTH]);
 
@@ -86,6 +92,7 @@ class CloseMonthsTest extends ScoringTestCase
     public function test_the_role_is_the_one_held_when_the_month_ended(): void
     {
         $this->startInFebruary();
+        $this->expensesOf(self::MONTH);
         $user = $this->person(SystemRole::WarehouseWorker, 'باسم', ['created_at' => '2027-02-01 09:00:00']);
         $this->travelTo('2027-02-28 21:30:00');
         $this->close();
@@ -102,6 +109,7 @@ class CloseMonthsTest extends ScoringTestCase
     public function test_the_customers_are_compared_by_what_they_kept(): void
     {
         $this->startInFebruary();
+        $this->expensesOf(self::MONTH);
         [$large, $often, $gaveAllBack, $cancelled] = Customer::factory()->count(4)->create();
         $line = $this->delivery(['customer_id' => $large->id], 13);
         CustomerReturn::factory()->create(['delivery_line_id' => $line->id, 'quantity' => 3, 'status' => ReturnStatus::Restocked]);
@@ -124,11 +132,14 @@ class CloseMonthsTest extends ScoringTestCase
     {
         $accountant = $this->person(SystemRole::Accounting, 'هبة');
         $deduction = Deduction::factory()->create(['month' => self::MONTH, 'user_id' => $accountant->id]);
+        $line = ['category_id' => $this->transport()->id];
         $actions = [
             fn () => app(CloseMonth::class)->handle(self::MONTH),
             fn () => app(SaveManualRating::class)->handle($this->executive, $accountant->id, self::MONTH, RatingScale::Good, null),
             fn () => app(SaveDeduction::class)->create($this->executive, ['user_id' => $accountant->id, 'month' => self::MONTH, 'amount' => '5.00', 'source' => 'OTHER', 'reason' => 'تأخر']),
             fn () => app(SaveDeduction::class)->reverse($this->executive, $deduction, 'خطأ'),
+            fn () => app(SaveMonthBudget::class)->budgets(self::MONTH, [[...$line, 'budget' => '500.00']]),
+            fn () => app(SaveMonthBudget::class)->expenses($this->executive, self::MONTH, [[...$line, 'actual' => '450.00']]),
         ];
 
         foreach ($actions as $action) {
@@ -139,6 +150,7 @@ class CloseMonthsTest extends ScoringTestCase
     public function test_the_executive_is_reminded_of_the_missing_ratings(): void
     {
         $this->startInFebruary();
+        $this->expensesOf(self::MONTH);
         $accountant = $this->person(SystemRole::Accounting, 'هبة', ['created_at' => '2027-02-01 09:00:00']);
 
         foreach (['2027-03-01' => 1, '2027-03-02' => 1, '2027-03-06' => 1, '2027-03-07' => 2, '2027-03-08' => 3] as $date => $times) {
@@ -156,6 +168,55 @@ class CloseMonthsTest extends ScoringTestCase
         $this->travelTo('2027-03-09 05:00:00');
         $this->remind();
         Notification::assertSentToTimes($this->executive, UserNotification::class, 3);
+    }
+
+    public function test_a_month_waits_for_the_expenses_entered_once_it_is_over(): void
+    {
+        $this->startInFebruary();
+        // An hour before the month is over in Damascus.
+        $expense = $this->expensesOf(self::MONTH, '2027-02-28 20:59:59');
+        $this->close();
+        $this->assertFalse(MonthClosing::isClosed(self::MONTH));
+
+        $expense->update(['entered_at' => '2027-02-28 21:00:00']);
+        $this->close();
+        $this->assertTrue(MonthClosing::isClosed(self::MONTH));
+        $this->assertSame(['0.00', '450.00'], Expense::query()->where('is_final', true)->orderBy('expense_category_id')->pluck('amount')->all());
+    }
+
+    public function test_a_category_added_later_or_not_active_holds_no_month(): void
+    {
+        $this->startInFebruary();
+        $this->expensesOf(self::MONTH);
+        ExpenseCategory::factory()->create(['first_month' => '2027-03']);
+        ExpenseCategory::factory()->create(['first_month' => '2027-01', 'is_active' => false]);
+
+        $this->close();
+
+        $this->assertTrue(MonthClosing::isClosed(self::MONTH));
+    }
+
+    public function test_everyone_is_reminded_of_what_they_enter_themselves(): void
+    {
+        $this->startInFebruary();
+        $accountant = $this->person(SystemRole::Accounting, 'هبة', ['created_at' => '2027-02-01 09:00:00']);
+        $this->travelTo('2027-03-01 05:00:00');
+        $this->close();
+        $this->remind();
+        $this->remind();
+
+        $this->assertSame(['2027-02 · مصاريف ناقصة: 1'], Notification::sent($accountant, UserNotification::class)->pluck('body')->all());
+        $this->assertSame(['2027-02 · تقييمات يدوية ناقصة: 1'], Notification::sent($this->executive, UserNotification::class)->pluck('body')->all());
+
+        $accountant->givePermissionTo(ManualRating::RATE);
+        $this->travelTo('2027-03-07 05:00:00');
+        $this->remind();
+        $this->assertSame('2027-02 · تقييمات يدوية ناقصة: 1 · مصاريف ناقصة: 1', Notification::sent($accountant, UserNotification::class)->pluck('body')->last());
+
+        $this->expensesOf(self::MONTH);
+        $this->travelTo('2027-03-08 05:00:00');
+        $this->remind();
+        $this->assertSame('2027-02 · تقييمات يدوية ناقصة: 1', Notification::sent($accountant, UserNotification::class)->pluck('body')->last());
     }
 
     public function test_the_items_below_their_minimum_are_noted_for_every_day(): void

@@ -6,8 +6,10 @@ use App\Enums\Department;
 use App\Enums\ListKey;
 use App\Enums\RatingScale;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ExpenseCategoryResource;
 use App\Http\Resources\GeoTreeResource;
 use App\Http\Resources\ListEntryResource;
+use App\Models\ExpenseCategory;
 use App\Models\ListEntry;
 use App\Support\EnumLabels;
 use App\Support\MarketIntelFields;
@@ -34,8 +36,7 @@ class LookupController extends Controller
             'geo' => GeoTreeResource::current(),
             'departments' => Department::options(),
             ...$lists,
-            // The expense categories have no tables yet (BE-47).
-            'expense_categories' => [],
+            'expense_categories' => ExpenseCategoryResource::collection(ExpenseCategory::query()->where('is_active', true)->orderBy('id')->get()),
             'rating_scale' => array_map(
                 fn (RatingScale $rating): array => ['value' => (int) $rating->value, 'label' => $rating->label()],
                 RatingScale::cases(),

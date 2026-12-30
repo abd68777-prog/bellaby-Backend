@@ -57,7 +57,7 @@ class MonthControllerTest extends ScoringTestCase
             'status' => 'WAITING',
             'fifth_work_day' => '2027-03-06',
             'missing_manual_ratings' => [['id' => $legal->id, 'name' => 'جمال']],
-            'missing_expenses' => [],
+            'missing_expenses' => [['category_id' => $this->transport()->id, 'name' => 'المواصلات']],
             'closed_at' => null,
             'fifth_work_day_passed' => true,
         ]]);
@@ -70,6 +70,7 @@ class MonthControllerTest extends ScoringTestCase
         $this->getJson(self::CLOSING)->assertOk()
             ->assertJsonPath('data.status', 'CLOSED')
             ->assertJsonPath('data.missing_manual_ratings', [])
+            ->assertJsonPath('data.missing_expenses', [])
             ->assertJsonPath('data.closed_at', '2027-03-10T09:00:00.000000Z');
     }
 

@@ -6,6 +6,7 @@ use App\Enums\DashboardKind;
 use App\Enums\LeaveStatus;
 use App\Models\Leave;
 use App\Models\User;
+use App\Support\Expenses\MonthBudget;
 use App\Support\Receivables;
 
 /**
@@ -17,6 +18,7 @@ final readonly class AccountingDashboard implements Dashboard
         private SalesFigures $sales,
         private Receivables $receivables,
         private MonthStatus $months,
+        private MonthBudget $budget,
     ) {}
 
     public function kind(): DashboardKind
@@ -33,11 +35,11 @@ final readonly class AccountingDashboard implements Dashboard
     {
         $owed = $this->receivables->total($this->sales->deliveries($viewer, $criteria), $criteria->firstDay(), $criteria->lastDay());
 
-        // `missing_expenses_count` comes with the expenses (BE-47).
         return [
             'month' => $criteria->month,
             'month_status' => $this->months->of($criteria->month),
             'fifth_work_day' => $this->months->fifthWorkDay($criteria->month),
+            'missing_expenses_count' => $this->budget->missing($criteria->month)->count(),
             'collected_value_month' => $this->sales->collectedValue($viewer, $criteria),
             'deliveries_value_month' => $this->sales->deliveredValue($viewer, $criteria),
             'unpaid_value' => $owed['unpaid_value'],

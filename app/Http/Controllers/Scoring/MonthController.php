@@ -12,11 +12,13 @@ use App\Http\Requests\Scoring\ApproveMonthWinnerRequest;
 use App\Http\Requests\Scoring\MonthRequest;
 use App\Http\Resources\MonthWinnerResource;
 use App\Http\Resources\UserRefResource;
+use App\Models\ExpenseCategory;
 use App\Models\MonthClosing;
 use App\Models\MonthWinner;
 use App\Models\User;
 use App\Support\BusinessCalendar;
 use App\Support\Dashboards\MonthStatus;
+use App\Support\Expenses\MonthBudget;
 use App\Support\Scoring\MonthNominees;
 use App\Support\Scoring\MonthRoster;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -28,7 +30,7 @@ use Illuminate\Http\JsonResponse;
  */
 class MonthController extends Controller
 {
-    public function closing(MonthRequest $request, MonthStatus $months, MonthRoster $roster, BusinessCalendar $calendar): JsonResponse
+    public function closing(MonthRequest $request, MonthStatus $months, MonthRoster $roster, MonthBudget $budget, BusinessCalendar $calendar): JsonResponse
     {
         $month = $request->month();
         $status = $months->of($month);
@@ -39,8 +41,7 @@ class MonthController extends Controller
             'status' => $status,
             'fifth_work_day' => $fifthWorkDay,
             'missing_manual_ratings' => $status === MonthState::Closed ? [] : UserRefResource::collection($roster->missingRatings($month)),
-            // The expenses come with BE-47.
-            'missing_expenses' => [],
+            'missing_expenses' => $budget->missing($month)->map(fn (ExpenseCategory $category): array => ['category_id' => $category->id, 'name' => $category->name]),
             'closed_at' => MonthClosing::query()->where('month', $month)->first()?->closed_at,
             'fifth_work_day_passed' => $calendar->today() > $fifthWorkDay,
         ]]);
