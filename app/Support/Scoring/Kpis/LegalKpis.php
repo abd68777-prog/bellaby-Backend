@@ -5,8 +5,11 @@ namespace App\Support\Scoring\Kpis;
 use App\Enums\Department;
 use App\Enums\DeptRequestStatus;
 use App\Enums\Kpi;
+use App\Enums\LegalDocumentVersionKind;
 use App\Models\DepartmentRequest;
 use App\Models\Dispute;
+use App\Models\LegalDocument;
+use App\Models\LegalDocumentVersion;
 use App\Models\User;
 use App\Support\BusinessCalendar;
 use App\Support\Dashboards\TaskCompletion;
@@ -15,7 +18,7 @@ use App\Support\Scoring\ScoringPeriod;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * The legal files are the same for everyone in the department. What other
+ * The legal files and documents are the same for everyone in the department. What other
  * departments ask is its head's, who alone answers them.
  */
 final readonly class LegalKpis implements RoleKpis
@@ -27,6 +30,7 @@ final readonly class LegalKpis implements RoleKpis
         $tasks = $this->tasks->counts($period->start, $period->end);
         $requests = $this->requests($period);
         $disputes = $this->disputes($period);
+        $renewals = $this->renewals($period);
         $measures = [];
 
         foreach ($users as $user) {
@@ -43,6 +47,7 @@ final readonly class LegalKpis implements RoleKpis
             $measures[$user->id] = [
                 Kpi::ResponseSpeed->value => Measure::share($onTime, $due),
                 Kpi::DisputeHandling->value => $disputes,
+                Kpi::DocumentRenewal->value => $renewals,
             ];
         }
 
@@ -93,5 +98,43 @@ final readonly class LegalKpis implements RoleKpis
             $open->filter(fn (Dispute $dispute): bool => $dispute->closed_at !== null && $dispute->closed_at < $period->end)->count(),
             $open->count(),
         );
+    }
+
+    /**
+     * Those renewed by their last day, out of those whose last day was in the
+     * month. One left to expire on purpose does not count, nor one that was
+     * over when it was entered.
+     */
+    private function renewals(ScoringPeriod $period): ?Measure
+    {
+        $due = 0;
+        $renewed = 0;
+        $documents = LegalDocument::query()
+            ->whereHas('versions', fn ($version) => $version->whereBetween('expires_on', [$period->firstDay, $period->lastFullDay]))
+            ->with(['versions' => fn ($versions) => $versions->where('kind', '!=', LegalDocumentVersionKind::Amendment)])
+            ->get();
+
+        foreach ($documents as $document) {
+            foreach ($document->versions->values() as $index => $version) {
+                $lastDay = $version->expires_on?->toDateString();
+
+                if ($lastDay === null || $lastDay < $period->firstDay || $lastDay > $period->lastFullDay || $this->calendar->dateOf($version->created_at) > $lastDay) {
+                    continue;
+                }
+
+                /** @var ?LegalDocumentVersion $renewal */
+                $renewal = $document->versions->values()->get($index + 1);
+                $isRenewed = $renewal !== null && $this->calendar->dateOf($renewal->created_at) <= $lastDay;
+
+                if (! $isRenewed && $document->intentionally_expired_at !== null && $this->calendar->dateOf($document->intentionally_expired_at) <= $lastDay) {
+                    continue;
+                }
+
+                $due++;
+                $renewed += (int) $isRenewed;
+            }
+        }
+
+        return Measure::share($renewed, $due);
     }
 }

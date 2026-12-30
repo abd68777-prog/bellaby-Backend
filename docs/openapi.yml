@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.22.0
+  version: 4.23.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,22 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.23.0 (كانون الأول 2026)
+
+
+    - مسارات `/legal-documents` عاملة. فتح الوثيقة يُسجَّل في سجل الاطلاع، وفتح القائمة لا.
+
+    - `GET /legal-documents`: `sort` بـ `expires_on` (الافتراضي) أو `title` أو `created_at`، و422 لمرشّح غير صحيح.
+
+    - `POST /legal-documents`: `category` من القيم المعروفة، والتواريخ و`parties` و`alert_days` تقبل null. وحدود الأطوال مبيّنة في كل طلب.
+
+    - `PATCH /legal-documents/{id}`: أضيف 404. و`alert_days` null تعيد الوثيقة إلى مدة الإعدادات.
+
+    - `versions`: التجديد يقبل أي تاريخ انتهاء غير الحالي، ولو أبكر منه. و`intentional-expiry`: للوثيقة بلا تاريخ انتهاء أيضًا، و409 `already_expired` أو `invalid_status`.
+
+    - `legal_document_expiring` يصل القانوني مرة لكل تاريخ انتهاء. وتعريف مؤشر `document_renewal` في `KpiWeightSet`.
 
 
     ## تغييرات 4.22.0 (كانون الأول 2026)
@@ -8262,8 +8278,8 @@ paths:
     get:
       tags: [Legal]
       summary: الوثائق القانونية
-      description: 'الصلاحية: `legal.view`. «قريبة الانتهاء» = `status=EXPIRING` بحسب alert_days لكل وثيقة. `q` في العنوان والأطراف. الترتيب الافتراضي:
-        الأقرب انتهاءً أولًا.'
+      description: 'الصلاحية: `legal.view`. «قريبة الانتهاء» = `status=EXPIRING` بحسب alert_days لكل وثيقة. `q` في العنوان والأطراف. فتح القائمة لا يُسجَّل؛ فتح الوثيقة يُسجَّل.
+        الترتيب: `expires_on` (الافتراضي، بلا `-`): المنتهية بلا تجديد، ثم الأقرب انتهاءً، ثم ما بلا تاريخ انتهاء، ثم المنتهية بقصد. وكذلك `title` و`created_at` بالاتجاهين.'
       parameters:
       - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/PerPage'}
@@ -8280,7 +8296,8 @@ paths:
           enum: [ACTIVE, EXPIRING, EXPIRED, INTENTIONALLY_EXPIRED]
       - name: expiring_within_days
         in: query
-        schema: {type: integer}
+        schema: {type: integer, minimum: 0, maximum: 3650}
+        description: تنتهي من اليوم حتى هذا العدد من الأيام، بلا المنتهية ولا المنتهية بقصد
       - {$ref: '#/components/parameters/Q'}
       - {$ref: '#/components/parameters/Sort'}
       responses:
@@ -8298,11 +8315,12 @@ paths:
                       items: {$ref: '#/components/schemas/LegalDocument'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [legal.view]
     post:
       tags: [Legal]
       summary: إضافة وثيقة
-      description: 'الصلاحية: `legal.manage`.'
+      description: 'الصلاحية: `legal.manage`. يُقبل تاريخ انتهاء ماضٍ، ولا يكون قبل البداية. الملف بغرض legal_document، ولنسخة واحدة.'
       requestBody:
         required: true
         content:
@@ -8310,14 +8328,19 @@ paths:
             schema:
               type: object
               properties:
-                title: {type: string}
-                category: {type: string}
+                title: {type: string, maxLength: 200}
+                category:
+                  type: string
+                  enum: [AGENT_CONTRACT, MANUFACTURING_CONTRACT, EMPLOYEE_CONTRACT, SUPPLIER_CONTRACT, PARTNER_CONTRACT, SERVICE_CONTRACT, TRADEMARK, LICENSE,
+                    OFFICIAL_PAPER, WARNING]
                 parties:
                   type: array
-                  items: {type: string}
-                starts_on: {type: string, format: date}
-                expires_on: {type: string, format: date}
-                alert_days: {type: integer}
+                  nullable: true
+                  maxItems: 20
+                  items: {type: string, maxLength: 200}
+                starts_on: {type: string, format: date, nullable: true}
+                expires_on: {type: string, format: date, nullable: true, description: آخر يوم تسري فيه}
+                alert_days: {type: integer, minimum: 1, maximum: 365, nullable: true, description: غيابه = contract_alert_days من الإعدادات}
                 file_upload_id: {type: string, format: uuid}
               required: [title, category, file_upload_id]
       responses:
@@ -8337,7 +8360,7 @@ paths:
     get:
       tags: [Legal]
       summary: وثيقة مع نسخها
-      description: 'الصلاحية: `legal.view`.'
+      description: 'الصلاحية: `legal.view`. كل فتح يُسجَّل في سجل الاطلاع.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       responses:
@@ -8366,7 +8389,7 @@ paths:
             schema:
               type: object
               properties:
-                title: {type: string}
+                title: {type: string, maxLength: 200}
                 category:
                   type: string
                   enum: [AGENT_CONTRACT, MANUFACTURING_CONTRACT, EMPLOYEE_CONTRACT, SUPPLIER_CONTRACT, PARTNER_CONTRACT, SERVICE_CONTRACT, TRADEMARK, LICENSE,
@@ -8375,8 +8398,10 @@ paths:
                     PARTNER_CONTRACT: عقد شريك, SERVICE_CONTRACT: عقد خدمة, TRADEMARK: علامة تجارية, LICENSE: ترخيص, OFFICIAL_PAPER: ورقة رسمية, WARNING: إنذار}
                 parties:
                   type: array
-                  items: {type: string}
-                alert_days: {type: integer, minimum: 1}
+                  nullable: true
+                  maxItems: 20
+                  items: {type: string, maxLength: 200}
+                alert_days: {type: integer, minimum: 1, maximum: 365, nullable: true, description: null = contract_alert_days من الإعدادات}
       responses:
         '200':
           description: OK
@@ -8388,13 +8413,14 @@ paths:
                   data: {$ref: '#/components/schemas/LegalDocument'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationError'}
       x-permissions: [legal.manage]
   /legal-documents/{id}/versions:
     post:
       tags: [Legal]
       summary: نسخة جديدة (تعديل أو تجديد بتاريخ انتهاء جديد)
-      description: 'الصلاحية: `legal.manage`. للوثيقة المنتهية بقصد: 409 `invalid_status` (لا تُجدد؛ تُضاف وثيقة جديدة). المنتهية (EXPIRED) تُجدَّد.'
+      description: 'الصلاحية: `legal.manage`. للوثيقة المنتهية بقصد: 409 `invalid_status` (لا تُجدد؛ تُضاف وثيقة جديدة). المنتهية (EXPIRED) تُجدَّد. تاريخ الانتهاء الجديد أي تاريخ غير الحالي (422)، ولو أبكر منه لتصحيح خطأ، ولا يكون قبل البداية. بلا `starts_on` تبقى البداية.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -8404,14 +8430,14 @@ paths:
             schema:
               type: object
               properties:
-                reason: {type: string}
+                reason: {type: string, maxLength: 1000}
                 file_upload_id: {type: string, format: uuid}
-                starts_on: {type: string, format: date}
-                expires_on: {type: string, format: date}
+                starts_on: {type: string, format: date, nullable: true, description: يلزمه expires_on}
+                expires_on: {type: string, format: date, nullable: true}
                 kind:
                   type: string
                   enum: [AMENDMENT, RENEWAL]
-                  description: AMENDMENT نسخة معدّلة بلا تواريخ جديدة؛ RENEWAL يلزمه expires_on جديد
+                  description: AMENDMENT نسخة معدّلة بلا تواريخ جديدة؛ RENEWAL يلزمه expires_on جديد. غيابه = RENEWAL إن أُرسل expires_on، وإلا AMENDMENT
               required: [reason, file_upload_id]
       responses:
         '200':
@@ -8436,7 +8462,7 @@ paths:
     post:
       tags: [Legal]
       summary: «منتهية بقصد» قبل انتهائها
-      description: 'الصلاحية: `legal.manage`.'
+      description: 'الصلاحية: `legal.manage`. تسري فورًا ولا رجعة عنها. تشمل الوثيقة بلا تاريخ انتهاء. المنتهية فعلًا 409 `already_expired`، والمعلّمة من قبل 409 `invalid_status`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -8462,7 +8488,7 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationError'}
         '409':
-          description: already_expired
+          description: already_expired, invalid_status
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
@@ -10360,7 +10386,8 @@ components:
         - `legal`: document_renewal, response_speed, dispute_handling, manual_rating, reports_on_time
         - `it`: device_requests, security_events, tasks_on_time, manual_rating, reports_on_time
 
-        مؤشرا القانوني:
+        مؤشرات القانوني:
+        - `document_renewal`: الوثائق التي جُدّدت حتى يوم انتهائها من التي يقع يوم انتهائها في الشهر، عدا المنتهية بقصد وما أُدخل منتهيًا. قيمته واحدة لكل موظفي القانوني.
         - `response_speed`: المهام المستحقة في الشهر المنجزة بوقتها، ومعها لرئيس القسم الطلبات الواردة من الأقسام. الطلب بلا موعد والمرفوض خارج الحساب.
         - `dispute_handling`: الملفات المغلقة في الشهر من المفتوحة فيه، عدا ما بقي في آخره بانتظار قرار المدير التنفيذي. قيمته واحدة لكل موظفي القانوني.
     ComparisonGroup:
@@ -12618,12 +12645,12 @@ components:
                 enum: [INITIAL, AMENDMENT, RENEWAL]
         starts_on: {type: string, format: date, nullable: true}
         expires_on: {type: string, format: date, nullable: true}
-        alert_days: {type: integer, description: غيابه عند الإنشاء = contract_alert_days من الإعدادات}
+        alert_days: {type: integer, description: 'المدة المعمول بها: مدة الوثيقة، أو contract_alert_days من الإعدادات إن لم تكن لها مدة، وتتغير معها'}
         status:
           type: string
           enum: [ACTIVE, EXPIRING, EXPIRED, INTENTIONALLY_EXPIRED]
           x-enum-labels: {ACTIVE: سارية, EXPIRING: قريبة الانتهاء, EXPIRED: منتهية, INTENTIONALLY_EXPIRED: منتهية بقصد}
-          description: 'بلا expires_on: ACTIVE دائمًا. بعد التجديد يعاد حسابها من expires_on الجديد'
+          description: 'بلا expires_on: ACTIVE ما لم تُعلَّم «منتهية بقصد». يوم الانتهاء نفسه تسري فيه (بتوقيت دمشق). بعد التجديد يعاد حسابها من expires_on الجديد'
         intentional_expiry_reason: {type: string, nullable: true}
       description: كل تعديل نسخة جديدة؛ التجديد نسخة بتاريخ انتهاء جديد؛ لا حذف
     Dispute:
