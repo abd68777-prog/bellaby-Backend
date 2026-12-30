@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Deductions\DeductionController;
 use App\Http\Controllers\NotImplementedController;
+use App\Http\Controllers\Tasks\TaskController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:clerk')->group(function (): void {
@@ -12,15 +13,15 @@ Route::middleware('auth:clerk')->group(function (): void {
     Route::get('/department-requests/{id}', NotImplementedController::class)->middleware('permission:department_requests.view');
     Route::post('/department-requests/{id}/complete', NotImplementedController::class)->middleware('permission:department_requests.view');
     Route::post('/department-requests/{id}/decision', NotImplementedController::class)->middleware('permission:department_requests.view');
-    Route::post('/tasks', NotImplementedController::class)->middleware('permission:tasks.view');
-    Route::post('/tasks/{id}/reassign', NotImplementedController::class)->middleware('permission:tasks.view');
-    Route::post('/tasks/{id}/resolve', NotImplementedController::class)->middleware('permission:tasks.resolve_overdue');
-    Route::post('/tasks/{id}/submissions/{submission_id}/decision', NotImplementedController::class)->middleware('permission:tasks.view');
+    Route::post('/tasks', [TaskController::class, 'store'])->middleware('permission:tasks.view');
+    Route::post('/tasks/{id}/reassign', [TaskController::class, 'reassign'])->whereNumber('id')->middleware('permission:tasks.view');
+    Route::post('/tasks/{id}/resolve', [TaskController::class, 'resolve'])->whereNumber('id')->middleware(['permission:tasks.resolve_overdue', 'idempotent']);
+    Route::post('/tasks/{id}/submissions/{submissionId}/decision', [TaskController::class, 'decide'])->whereNumber(['id', 'submissionId'])->middleware('permission:tasks.view');
 });
 
 Route::middleware('auth:clerk,rep')->group(function (): void {
-    Route::get('/tasks', NotImplementedController::class)->middleware('permission:tasks.view');
-    Route::get('/tasks/{id}', NotImplementedController::class)->middleware('permission:tasks.view');
-    Route::post('/tasks/{id}/start', NotImplementedController::class)->middleware('permission:tasks.view');
-    Route::post('/tasks/{id}/submissions', NotImplementedController::class)->middleware('permission:tasks.view');
+    Route::get('/tasks', [TaskController::class, 'index'])->middleware('permission:tasks.view');
+    Route::get('/tasks/{id}', [TaskController::class, 'show'])->whereNumber('id')->middleware('permission:tasks.view');
+    Route::post('/tasks/{id}/start', [TaskController::class, 'start'])->whereNumber('id')->middleware('permission:tasks.view');
+    Route::post('/tasks/{id}/submissions', [TaskController::class, 'submit'])->whereNumber('id')->middleware('permission:tasks.view');
 });

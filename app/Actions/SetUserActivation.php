@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class SetUserActivation
 {
+    public function __construct(private HandOverTasks $tasks) {}
+
     public function deactivate(User $user, string $reason): User
     {
         return DB::transaction(function () use ($user, $reason): User {
@@ -29,6 +31,7 @@ final readonly class SetUserActivation
 
             // A web session needs no ending: the guard refuses the account.
             $user->boundDevice()?->revoke('تعطيل الحساب');
+            $this->tasks->handle($user);
             $this->syncInvitation($user);
 
             return $user;

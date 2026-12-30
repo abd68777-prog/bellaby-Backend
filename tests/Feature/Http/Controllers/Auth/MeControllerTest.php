@@ -166,6 +166,8 @@ class MeControllerTest extends TestCase
         $executive = $this->user(SystemRole::Executive);
         $users = User::factory()->count(2)->create();
         User::factory()->deactivated()->create();
+        // An agent's account is not an employee's.
+        User::factory()->create(['agent_id' => Agent::factory()]);
 
         $ids = $this->actingAs($executive, 'clerk')->getJson('/api/v1/me/assignees')->assertOk()->json('data.*.id');
 

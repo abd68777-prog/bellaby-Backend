@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Models\Deduction;
 use App\Models\EmploymentContract;
 use App\Models\MonthClosing;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -36,10 +37,10 @@ class ProfileResource extends JsonResource
             'user' => new UserResource($this->resource),
             'job_description' => $this->roles->first()?->job_description,
             'contract' => $this->contract === null ? null : new EmploymentContractResource($this->contract),
-            // Scores and tasks have no tables yet.
+            // Scores have no table yet.
             'scores' => [],
             'deductions' => DeductionResource::collection($this->deductionsFor($request)),
-            'open_tasks' => 0,
+            'open_tasks' => Task::query()->open()->where('assignee_id', $this->id)->count(),
         ];
     }
 

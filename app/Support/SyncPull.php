@@ -15,6 +15,7 @@ use App\Http\Resources\LeaveResource;
 use App\Http\Resources\ListEntryResource;
 use App\Http\Resources\MeResource;
 use App\Http\Resources\MyVisitSummaryResource;
+use App\Http\Resources\TaskResource;
 use App\Http\Resources\TransferResource;
 use App\Http\Resources\VisitPointResource;
 use App\Http\Resources\WithdrawRequestResource;
@@ -27,6 +28,8 @@ use App\Models\Leave;
 use App\Models\ListEntry;
 use App\Models\Location;
 use App\Models\Setting;
+use App\Models\Task;
+use App\Models\TaskReassignment;
 use App\Models\Transfer;
 use App\Models\User;
 use App\Models\Visit;
@@ -106,8 +109,9 @@ final readonly class SyncPull
                     Leave::query()->where('user_id', $rep->id)->with(Leave::RELATIONS)->orderByDesc('from_date')->orderByDesc('id')->get(),
                 ),
                 'open_session' => $day['open_session'],
-                // The tasks have no tables yet (BE-41).
-                'tasks' => [],
+                'tasks' => TaskResource::collection(
+                    Task::query()->open()->where('assignee_id', $rep->id)->with(Task::RELATIONS)->orderBy('due_at')->orderBy('id')->get(),
+                ),
                 'follow_ups_today' => $followUps
                     ->where('follow_up_date', $today)
                     ->unique('visit_point_id')
@@ -326,6 +330,14 @@ final readonly class SyncPull
             ->where('rep_id', $rep->id)
             ->where('status', '!=', WithdrawStatus::Requested)
             ->where(fn (Builder $when) => $when->where('confirmed_at', '>=', $changedSince)->orWhere('cancelled_at', '>=', $changedSince))
+            ->orderBy('id')->pluck('id')->all();
+
+        // Closed, or given to someone else.
+        $deleted['tasks'] = Task::query()
+            ->where(fn (Builder $any) => $any
+                ->where(fn (Builder $closed) => $closed->where('assignee_id', $rep->id)->whereNotIn('status', Task::OPEN)->where('updated_at', '>=', $changedSince))
+                ->orWhere(fn (Builder $taken) => $taken->where('assignee_id', '!=', $rep->id)->whereIn('id', TaskReassignment::query()
+                    ->select('task_id')->where('from_id', $rep->id)->where('created_at', '>=', $changedSince))))
             ->orderBy('id')->pluck('id')->all();
 
         return $deleted;

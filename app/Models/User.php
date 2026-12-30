@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Auth\DataScope;
 use App\Enums\Department;
 use App\Enums\ErrorCode;
+use App\Enums\SystemRole;
 use App\Enums\UserType;
 use App\Exceptions\ApiException;
 use App\Models\Concerns\Auditable;
@@ -116,6 +117,21 @@ class User extends Authenticatable
 
         $query->where('users.type', UserType::Rep);
         DataScope::of($viewer)->limitByRep($query, 'users.id');
+    }
+
+    /**
+     * Whom the assigner may give tasks to: the executive every employee, others
+     * their direct team. An agent's account is not an employee's.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeAssignableBy(Builder $query, self $assigner): void
+    {
+        $query
+            ->whereNull('users.deactivated_at')
+            ->whereNull('users.agent_id')
+            ->whereKeyNot($assigner->id)
+            ->unless($assigner->hasRole(SystemRole::Executive), fn (Builder $query) => $query->where('users.manager_id', $assigner->id));
     }
 
     /**

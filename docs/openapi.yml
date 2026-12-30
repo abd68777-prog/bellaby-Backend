@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.13.0
+  version: 4.14.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,26 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.14.0 (كانون الأول 2026)
+
+
+    - `GET /tasks`: الافتراضي `scope=assigned_to_me`، وأضيف 422. حُدّد من يرى المهمة.
+
+    - `POST /tasks/{id}/reassign`: أضيف `due_at`، وهو إلزامي إن مضى موعد المهمة. موعد مضى: 422 هنا وفي `POST /tasks`.
+
+    - `POST /tasks/{id}/resolve`: أضيفت الترويسة `Idempotency-Key`. الخصم على الشهر الجاري وقت القرار، ويحتاج `deductions.create` أيضًا.
+
+    - `POST /deductions` مع `task_id`: قرار DEDUCT على المهمة، كأنه من `/resolve`.
+
+    - ردود 409 في انتقالات المهمة كلها بمخطط `ConflictStatus`.
+
+    - `Task.resolution`: `deduction_id` و`deduction` للمخصوم عليه ولمن يملك `deductions.view`، وnull لغيرهم.
+
+    - `GET /me/assignees` بلا حسابات الوكلاء. وتعطيل حساب: المهام التي أسندها تنتقل للمدير التنفيذي إن لم يصلح مديره.
+
+    - `task_overdue` يصل المندوب أيضًا (R25). و`my_open_tasks_count` و`task_completion` عاملان الآن. وحُدّدت أطوال نصوص المهام.
 
 
     ## تغييرات 4.13.0 (كانون الأول 2026)
@@ -990,7 +1010,7 @@ paths:
     get:
       tags: [Auth]
       summary: من يمكنني إسناد مهام إليهم
-      description: 'لأي مستخدم مسجّل (النطاق على الخادم). من التبعية المباشرة لا من الدور، وتفرغ لمن لا فريق له. المدير التنفيذي: الجميع.'
+      description: 'لأي مستخدم مسجّل (النطاق على الخادم). من التبعية المباشرة لا من الدور، وتفرغ لمن لا فريق له. المدير التنفيذي: جميع الموظفين. حسابات الوكلاء لا تدخل.'
       responses:
         '200':
           description: OK
@@ -1241,8 +1261,8 @@ paths:
     post:
       tags: [Users & IT]
       summary: تعطيل حساب (فوري)
-      description: 'الصلاحية: `users.manage`. يفك ربط الجهاز وينهي الجلسة. رصيد المندوب: تنبيه للوجستي. رصيد الوكيل: يتولاه مدير المبيعات. المهام التي أسندها
-        تنتقل لمديره المباشر. لا يُمنع تعطيل مندوب عليه رصيد (تحذير في المعاينة فقط). المهام المسندة إليه والطلبات المفتوحة تبقى بحالتها لإعادة إسنادها؛ المستحقات
+      description: 'الصلاحية: `users.manage`. يفك ربط الجهاز وينهي الجلسة. رصيد المندوب: تنبيه للوجستي. رصيد الوكيل: يتولاه مدير المبيعات. المهام المفتوحة التي أسندها
+        تنتقل لمديره المباشر، وللمدير التنفيذي إن لم يكن له مدير، أو كان مديره معطّلًا أو هو المكلَّف. لا يُمنع تعطيل مندوب عليه رصيد (تحذير في المعاينة فقط). المهام المسندة إليه والطلبات المفتوحة تبقى بحالتها لإعادة إسنادها؛ المستحقات
         يتابعها مدير المبيعات؛ ما لم يُزامَن لا يصل بعد التعطيل. السبب يظهر في `User.deactivation_reason`. تعطيل الحساب من صاحبه: 422 تحت `reason`. تعطيل المعطَّل
         يرد 200 بلا تغيير.'
       parameters:
@@ -6597,12 +6617,14 @@ paths:
                       items: {$ref: '#/components/schemas/Task'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-      description: 'الصلاحية: `tasks.view`. `scope=all` للمدير التنفيذي والمراقبة. الفترة على `due_at` افتراضيًا. `q` في العنوان. الترتيب الافتراضي `due_at`.'
+        '422': {$ref: '#/components/responses/ValidationError'}
+      description: 'الصلاحية: `tasks.view`. `scope=all` للمدير التنفيذي والمراقبة (لغيرهما 403)، والافتراضي `assigned_to_me`. الفترة على `due_at` افتراضيًا. `q` في العنوان. الترتيب الافتراضي
+        `due_at`، ويُقبل `created_at` أيضًا.'
       x-permissions: [tasks.view]
     post:
       tags: [Tasks & Requests]
       summary: إسناد مهمة
-      description: 'الصلاحية: `tasks.view`. المكلَّف من /me/assignees (`assignee_not_allowed`).'
+      description: 'الصلاحية: `tasks.view`. المكلَّف من /me/assignees (`assignee_not_allowed`). `due_at` مضى: 422. المرفقات 10 على الأكثر.'
       requestBody:
         required: true
         content:
@@ -6643,7 +6665,7 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
       x-permissions: [tasks.view]
-      description: 'الصلاحية: `tasks.view`.'
+      description: 'الصلاحية: `tasks.view`. يراها المكلَّف الحالي والمُسند والمدير التنفيذي والمراقبة، والمفوَّض ما دامت متأخرة. لغيرهم 404.'
   /tasks/{id}/start:
     post:
       tags: [Tasks & Requests]
@@ -6669,9 +6691,9 @@ paths:
           description: الحالة الحالية لا تسمح بهذا الإجراء (invalid_status)
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Error'}
+              schema: {$ref: '#/components/schemas/ConflictStatus'}
       x-permissions: [tasks.view]
-      description: 'الصلاحية: `tasks.view`.'
+      description: 'الصلاحية: `tasks.view`. المكلَّف وحده.'
   /tasks/{id}/submissions:
     post:
       tags: [Tasks & Requests]
@@ -6688,7 +6710,7 @@ paths:
             schema:
               type: object
               properties:
-                note: {type: string}
+                note: {type: string, maxLength: 5000}
                 attachments:
                   type: array
                   items: {type: string, format: uuid}
@@ -6709,8 +6731,8 @@ paths:
           description: الحالة الحالية لا تسمح بهذا الإجراء (invalid_status)
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Error'}
-      description: 'الصلاحية: `tasks.view`. يلزم أحدهما على الأقل: note أو attachments (422 `submission_empty`).'
+              schema: {$ref: '#/components/schemas/ConflictStatus'}
+      description: 'الصلاحية: `tasks.view`. المكلَّف وحده، من NEW أو IN_PROGRESS. يلزم أحدهما على الأقل: note أو attachments (422 `submission_empty`).'
       x-permissions: [tasks.view]
   /tasks/{id}/submissions/{submission_id}/decision:
     post:
@@ -6732,7 +6754,7 @@ paths:
                 decision:
                   type: string
                   enum: [ACCEPTED, REJECTED]
-                reason: {type: string}
+                reason: {type: string, maxLength: 1000}
               required: [decision]
       responses:
         '200':
@@ -6751,14 +6773,15 @@ paths:
           description: الحالة الحالية لا تسمح بهذا الإجراء (invalid_status)
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Error'}
-      description: 'الصلاحية: `tasks.view`. السبب إلزامي للرفض.'
+              schema: {$ref: '#/components/schemas/ConflictStatus'}
+      description: 'الصلاحية: `tasks.view`. المُسند وحده. السبب إلزامي للرفض، وتعود المهمة IN_PROGRESS.'
       x-permissions: [tasks.view]
   /tasks/{id}/reassign:
     post:
       tags: [Tasks & Requests]
       summary: إعادة إسناد (→ NEW)
-      description: 'الصلاحية: `tasks.view`. المُسند. لا يُحسب على السابق ما بعد إعادة الإسناد. في NEW وIN_PROGRESS وحدهما (SUBMITTED: 409 `invalid_status`).'
+      description: 'الصلاحية: `tasks.view`. المُسند. لا يُحسب على السابق ما بعد إعادة الإسناد. في NEW وIN_PROGRESS وحدهما (SUBMITTED: 409 `invalid_status`).
+        `due_at` إلزامي إن مضى موعد المهمة، واختياري قبله فيبقى الموعد. المكلَّف نفسه أو من ليس في /me/assignees: 422 `assignee_not_allowed`.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
       requestBody:
@@ -6769,7 +6792,8 @@ paths:
               type: object
               properties:
                 assignee_id: {type: integer}
-                reason: {type: string}
+                reason: {type: string, maxLength: 1000}
+                due_at: {type: string, format: date-time, description: موعد جديد في المستقبل}
               required: [assignee_id, reason]
       responses:
         '200':
@@ -6788,16 +6812,19 @@ paths:
           description: الحالة الحالية لا تسمح بهذا الإجراء (invalid_status)
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Error'}
+              schema: {$ref: '#/components/schemas/ConflictStatus'}
       x-permissions: [tasks.view]
   /tasks/{id}/resolve:
     post:
       tags: [Tasks & Requests]
       summary: قرار على مهمة متأخرة
       description: 'الصلاحية: `tasks.resolve_overdue`. DEDUCT (تبقى مفتوحة)، DEDUCT_AND_CLOSE، CLOSE (دون خصم، يشمله التفويض). «لا إجراء» = لا طلب. `/resolve`
-        ينشئ الخصم وحده (لا POST /deductions منفصل)؛ `deduction_amount` إلزامي مع DEDUCT وDEDUCT_AND_CLOSE. ليست متأخرة أو حالتها لا تسمح: 409 `invalid_status`.'
+        ينشئ الخصم وحده (لا POST /deductions منفصل)؛ `deduction_amount` إلزامي مع DEDUCT وDEDUCT_AND_CLOSE. ليست متأخرة أو حالتها لا تسمح: 409 `invalid_status`.
+        الخصم يحتاج `deductions.create` أيضًا (المفوَّض: 403)، ويُسجَّل على الشهر الجاري بتوقيت دمشق. المفوَّض لا يقرر في مهمته (`self_decision_forbidden`). بعد DEDUCT تخرج من «بانتظار قراري»،
+        وتعود إن رُفض تسليم جديد أو أُعيد إسنادها وتأخرت.'
       parameters:
       - {$ref: '#/components/parameters/Id'}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -6808,7 +6835,7 @@ paths:
                 action:
                   type: string
                   enum: [DEDUCT, DEDUCT_AND_CLOSE, CLOSE]
-                reason: {type: string}
+                reason: {type: string, maxLength: 1000}
                 deduction_amount: {$ref: '#/components/schemas/Money'}
               required: [action, reason]
       responses:
@@ -6876,7 +6903,7 @@ paths:
     post:
       tags: [Tasks & Requests]
       summary: خصم (المدير التنفيذي وحده)
-      description: 'الصلاحية: `deductions.create`. المصدر TASK يقبل `task_id` (اختيار من مهام الموظف المتأخرة). INVESTIGATION من قرار التحقيق وحده.
+      description: 'الصلاحية: `deductions.create`. المصدر TASK يقبل `task_id` (من مهام الموظف المتأخرة)، فيُسجَّل على المهمة كقرار DEDUCT وتخرج من «بانتظار قراري». INVESTIGATION من قرار التحقيق وحده.
         المبلغ أكبر من صفر. حساب وكيل: 422 على `user_id` (المعطّل مسموح). شهر لم يبدأ: 422 `month_in_future`. يصل الموظف إشعار `deduction_recorded`.'
       requestBody:
         required: true
@@ -7865,7 +7892,7 @@ paths:
     get:
       tags: [Dashboards & Reports]
       summary: لوحة المدير التنفيذي (للعرض لا للتقييم)
-      description: 'الصلاحية: `dashboard.executive`. القوائم والمصاريف فارغة حتى تُبنى أقسامها (المهام والأهداف والنقاط والمصاريف). شهر لم يبدأ: 422 `month_in_future`.'
+      description: 'الصلاحية: `dashboard.executive`. القوائم والمصاريف فارغة حتى تُبنى أقسامها، عدا `task_completion`. شهر لم يبدأ: 422 `month_in_future`.'
       parameters:
       - name: month
         in: query
@@ -11445,6 +11472,7 @@ components:
             deduction:
               type: object
               nullable: true
+              description: للمخصوم عليه ولمن يملك `deductions.view`، وnull لغيرهم
               properties:
                 id: {type: integer}
                 amount: {$ref: '#/components/schemas/Money'}
@@ -11504,7 +11532,7 @@ components:
             reason: {type: string}
             by: {$ref: '#/components/schemas/UserRef'}
             at: {type: string, format: date-time}
-            deduction_id: {type: integer, nullable: true}
+            deduction_id: {type: integer, nullable: true, description: للمخصوم عليه ولمن يملك `deductions.view`، وnull لغيرهم}
             on_behalf_of:
               type: object
               allOf:
@@ -11520,6 +11548,7 @@ components:
                 id: {type: integer}
                 amount: {$ref: '#/components/schemas/Money'}
           nullable: true
+          description: آخر قرار على المكلَّف الحالي وهي متأخرة
         reassignments:
           type: array
           items:
@@ -11543,7 +11572,7 @@ components:
       type: object
       properties:
         title: {type: string, maxLength: 200}
-        description: {type: string}
+        description: {type: string, maxLength: 5000}
         priority: {$ref: '#/components/schemas/Priority'}
         assignee_id: {type: integer, description: من GET /me/assignees}
         due_at: {type: string, format: date-time, description: 'تاريخ ووقت؛ الواجهة تجوز اختيار اليوم وحده فترسل 23:59 بتوقيت دمشق'}
@@ -12098,6 +12127,7 @@ components:
         month: {$ref: '#/components/schemas/Month'}
         task_completion:
           type: array
+          description: من له مهام مستحقة في الشهر (`due_at`). المقبولة ÷ المستحقة، و`on_time_pct` المقبولة بوقتها ÷ المستحقة. تُحسب على المكلَّف الحالي
           items:
             type: object
             properties:
@@ -12992,7 +13022,7 @@ components:
         sample_requests_new_count: {type: integer}
         withdraw_requests_open_count: {type: integer}
         damage_pending_count: {type: integer}
-        my_open_tasks_count: {type: integer, description: لا يُرسل حتى تُبنى المهام}
+        my_open_tasks_count: {type: integer, description: 'مهام مسندة إليّ: NEW أو IN_PROGRESS أو SUBMITTED'}
         my_assigned_counts_count: {type: integer, description: جرود مسندة إليّ قيد العدّ}
       required: [kind]
     SupervisorDashboard:
@@ -13205,7 +13235,7 @@ components:
         task_assigned: {ref_type: task, screens: G07 · R25}
         task_submitted: {ref_type: task, screens: G07}
         task_decided: {ref_type: task, screens: G07 · R25}
-        task_overdue: {ref_type: task, screens: G07}
+        task_overdue: {ref_type: task, screens: G07 · R25}
         department_request_new: {ref_type: department_request, screens: G10}
         department_request_decided: {ref_type: department_request, screens: G10}
         periodic_report_due: {ref_type: periodic_report, screens: G12}

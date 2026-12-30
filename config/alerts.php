@@ -7,6 +7,7 @@ use App\Alerts\LowStockAlert;
 use App\Alerts\PaymentDueSoonAlert;
 use App\Alerts\PaymentDueTodayAlert;
 use App\Alerts\PaymentOverdueAlert;
+use App\Alerts\TaskOverdueAlert;
 use App\Alerts\TransferUnconfirmedAlert;
 
 return [
@@ -32,6 +33,7 @@ return [
         TransferUnconfirmedAlert::class,
         ExpiryAlert::class,
         LowStockAlert::class,
+        TaskOverdueAlert::class,
     ],
 
 ];

@@ -15,6 +15,7 @@ use App\Models\Delivery;
 use App\Models\Leave;
 use App\Models\Location;
 use App\Models\StockCount;
+use App\Models\Task;
 use App\Models\Transfer;
 use App\Models\User;
 use App\Models\WithdrawRequest;
@@ -56,6 +57,8 @@ class DeactivationPreviewResource extends JsonResource
             ->get();
 
         $leaves = Leave::query()->where('user_id', $this->id)->where('status', LeaveStatus::Pending)->orderBy('id')->get();
+        $tasksToDo = Task::query()->open()->where('assignee_id', $this->id)->count();
+        $tasksGiven = Task::query()->open()->where('assigned_by', $this->id)->count();
         $toDecide = Leave::query()->where('approver_id', $this->id)->where('status', LeaveStatus::Pending)->count();
 
         return [
@@ -66,10 +69,10 @@ class DeactivationPreviewResource extends JsonResource
                     ->orderBy('item_id')->orderBy('expiry_date')->orderBy('batch_id')
                     ->get(),
             ),
-            // Tasks and requests have no tables yet.
+            // Requests between departments have no table yet.
             'last_sync_at' => $device?->last_sync_at,
-            'open_tasks_assigned_to' => 0,
-            'open_tasks_assigned_by' => 0,
+            'open_tasks_assigned_to' => $tasksToDo,
+            'open_tasks_assigned_by' => $tasksGiven,
             'open_requests' => 0,
             'unpaid_deliveries_value' => $this->agent_id === null ? null : Money::of((string) Delivery::query()->open()->where('agent_id', $this->agent_id)->sum('estimated_value')),
             'pending_documents' => [
@@ -123,6 +126,8 @@ class DeactivationPreviewResource extends JsonResource
                 ...$leaves
                     ->map(fn (Leave $leave): array => ['what' => "إجازة من {$leave->from_date} إلى {$leave->to_date}", 'goes_to' => 'تبقى بانتظار القرار'])
                     ->all(),
+                ...$tasksToDo === 0 ? [] : [['what' => "مهام مفتوحة مسندة إليه: {$tasksToDo}", 'goes_to' => 'تبقى بحالتها، ويعيد المُسند إسنادها']],
+                ...$tasksGiven === 0 ? [] : [['what' => "مهام مفتوحة أسندها: {$tasksGiven}", 'goes_to' => 'ينتقل إسنادها لمديره المباشر، وإلا فللمدير التنفيذي']],
                 ...$toDecide === 0 ? [] : [['what' => "إجازات بانتظار قراره: {$toDecide}", 'goes_to' => 'يقررها المدير التنفيذي']],
             ],
         ];

@@ -2,14 +2,12 @@
 
 namespace App\Http\Controllers\Auth;
 
-use App\Enums\SystemRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\MeResource;
 use App\Http\Resources\ProfileResource;
 use App\Http\Resources\UserRefResource;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class MeController extends Controller
@@ -31,9 +29,7 @@ class MeController extends Controller
     public function assignees(#[CurrentUser] User $user): AnonymousResourceCollection
     {
         $assignees = User::query()
-            ->whereNull('deactivated_at')
-            ->whereKeyNot($user->id)
-            ->unless($user->hasRole(SystemRole::Executive), fn (Builder $query) => $query->where('manager_id', $user->id))
+            ->assignableBy($user)
             ->orderBy('name')
             ->orderBy('id')
             ->get(['id', 'name']);

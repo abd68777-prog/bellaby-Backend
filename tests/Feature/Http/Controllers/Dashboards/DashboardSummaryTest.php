@@ -106,9 +106,10 @@ class DashboardSummaryTest extends StockTestCase
         return [
             'logistics' => [SystemRole::Logistics, 'warehouse', [
                 'low_stock_count', 'expiring_batches_count', 'transfers_unconfirmed_count', 'agent_returns_in_transit_count', 'stock_counts_in_progress_count',
-                'stock_counts_submitted_count', 'sample_requests_new_count', 'withdraw_requests_open_count', 'damage_pending_count', 'my_assigned_counts_count',
+                'stock_counts_submitted_count', 'sample_requests_new_count', 'withdraw_requests_open_count', 'damage_pending_count', 'my_open_tasks_count',
+                'my_assigned_counts_count',
             ]],
-            'warehouse worker' => [SystemRole::WarehouseWorker, 'warehouse', ['my_assigned_counts_count']],
+            'warehouse worker' => [SystemRole::WarehouseWorker, 'warehouse', ['my_open_tasks_count', 'my_assigned_counts_count']],
             'supervisor' => [SystemRole::Supervisor, 'supervisor', [
                 'work_date', 'is_holiday', 'visits_today', 'reps_started_today', 'planned_visits_today', 'reps_total', 'reps_on_leave_today',
                 'reports_pending_rating', 'nearest_rating_due_at', 'reports_overdue_rating', 'leaves_pending', 'attendance_alerts',
@@ -233,6 +234,7 @@ class DashboardSummaryTest extends StockTestCase
             'sample_requests_new_count' => 1,
             'withdraw_requests_open_count' => 1,
             'damage_pending_count' => 1,
+            'my_open_tasks_count' => 0,
             'my_assigned_counts_count' => 1,
         ], $this->getJson(self::URL)->assertOk()->json('data'));
     }
@@ -245,7 +247,7 @@ class DashboardSummaryTest extends StockTestCase
         StockCount::factory()->create();
         $this->signIn($worker);
 
-        $this->getJson(self::URL)->assertOk()->assertExactJson(['data' => ['kind' => 'warehouse', 'my_assigned_counts_count' => 2]]);
+        $this->getJson(self::URL)->assertOk()->assertExactJson(['data' => ['kind' => 'warehouse', 'my_open_tasks_count' => 0, 'my_assigned_counts_count' => 2]]);
     }
 
     public function test_the_supervisor_board_is_of_today_in_the_supervisors_governorates(): void

@@ -49,6 +49,8 @@ class Deduction extends Model
      */
     public const string VIEW = 'deductions.view';
 
+    public const string CREATE = 'deductions.create';
+
     /**
      * What `DeductionResource` reads.
      *

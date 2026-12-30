@@ -8,15 +8,16 @@ use App\Support\Money;
 use App\Support\PendingDecisions\PendingDecisions;
 
 /**
- * The executive's month, to follow and not to rate by. The lists are empty
- * until their tasks are built: the tasks BE-41, the targets BE-45, the scores
- * BE-46 and the expenses BE-47.
+ * The executive's month, to follow and not to rate by. The other lists are
+ * empty until their tasks are built: the targets BE-45, the scores and the
+ * comparison groups BE-46, and the expenses BE-47.
  */
 final readonly class ExecutiveDashboard
 {
     public function __construct(
         private MonthStatus $months,
         private PendingDecisions $decisions,
+        private TaskCompletion $tasks,
     ) {}
 
     /**
@@ -30,7 +31,7 @@ final readonly class ExecutiveDashboard
 
         return [
             'month' => $month,
-            'task_completion' => [],
+            'task_completion' => $this->tasks->byEmployee($month),
             'lowest_by_tasks' => [],
             'lowest_by_score' => [],
             'item_targets' => [],

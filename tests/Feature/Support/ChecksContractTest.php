@@ -61,7 +61,7 @@ class ChecksContractTest extends TestCase
     public function test_the_real_401_matches_and_an_unbuilt_operation_is_skipped(): void
     {
         $this->get('/api/v1/users')->assertUnauthorized();
-        $this->actingAs(User::factory()->rep()->create(), 'rep')->get('/api/v1/tasks')->assertStatus(501);
+        $this->actingAs(User::factory()->rep()->create(), 'rep')->get('/api/v1/market-intel/fields')->assertStatus(501);
     }
 
     public function test_a_route_of_the_tests_own_is_not_compared(): void

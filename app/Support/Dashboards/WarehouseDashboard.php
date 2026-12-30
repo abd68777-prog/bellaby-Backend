@@ -16,6 +16,7 @@ use App\Models\Location;
 use App\Models\SampleRequest;
 use App\Models\Setting;
 use App\Models\StockCount;
+use App\Models\Task;
 use App\Models\Transfer;
 use App\Models\User;
 use App\Models\WithdrawRequest;
@@ -47,8 +48,10 @@ final readonly class WarehouseDashboard implements Dashboard
 
     public function figures(User $viewer, DashboardCriteria $criteria): array
     {
-        // `my_open_tasks_count` comes with the tasks (BE-41).
-        $mine = ['my_assigned_counts_count' => StockCount::query()->where('assigned_to', $viewer->id)->where('status', StockCountStatus::InProgress)->count()];
+        $mine = [
+            'my_open_tasks_count' => Task::query()->open()->where('assignee_id', $viewer->id)->count(),
+            'my_assigned_counts_count' => StockCount::query()->where('assigned_to', $viewer->id)->where('status', StockCountStatus::InProgress)->count(),
+        ];
 
         return $viewer->checkPermissionTo('transfers.create') ? [...$this->ofTheWarehouses($viewer), ...$mine] : $mine;
     }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Deductions;
 
 use App\Actions\SaveDeduction;
+use App\Actions\SaveTask;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Deductions\ListDeductionsRequest;
 use App\Http\Requests\Deductions\ReverseDeductionRequest;
@@ -23,9 +24,10 @@ class DeductionController extends Controller
         return DeductionResource::collection($request->paginate($deductions));
     }
 
-    public function store(StoreDeductionRequest $request, SaveDeduction $deductions, #[CurrentUser] User $user): JsonResponse
+    public function store(StoreDeductionRequest $request, SaveDeduction $deductions, SaveTask $tasks, #[CurrentUser] User $user): JsonResponse
     {
-        $deduction = $deductions->create($user, $request->validated());
+        $data = $request->validated();
+        $deduction = isset($data['task_id']) ? $tasks->deduct($user, $data) : $deductions->create($user, $data);
 
         return (new DeductionResource($deduction->load(Deduction::RELATIONS)))->response()->setStatusCode(201);
     }
