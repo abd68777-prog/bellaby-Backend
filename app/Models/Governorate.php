@@ -6,6 +6,7 @@ use App\Models\Concerns\Auditable;
 use Database\Factories\GovernorateFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property int $id
  * @property int $region_id The region it is in now; `governorate_regions` keeps what each month counts.
  * @property string $name
+ * @property Collection<int, Agent> $agents
  * @property ?int $region_in_month Selected by `withRegionIn()`.
  */
 #[Fillable(['region_id', 'name'])]
@@ -50,6 +52,14 @@ class Governorate extends Model
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class);
+    }
+
+    /**
+     * @return BelongsToMany<Agent, $this>
+     */
+    public function agents(): BelongsToMany
+    {
+        return $this->belongsToMany(Agent::class);
     }
 
     /**

@@ -20,6 +20,7 @@ use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
 use Laravel\Telescope\TelescopeApplicationServiceProvider;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -55,6 +56,11 @@ class AppServiceProvider extends ServiceProvider
         // hasUser() never authenticates: a public route ignores a bad token.
         RateLimiter::for('api', fn (Request $request): Limit => Limit::perMinute(config()->integer('app.api_rate_limit'))
             ->by(Auth::hasUser() ? 'user:'.Auth::id() : 'ip:'.$request->ip()));
+
+        // The messages that were received alone: a mistake in the form costs nothing.
+        RateLimiter::for('contact', fn (Request $request): Limit => Limit::perHour(5)
+            ->by((string) $request->ip())
+            ->after(fn (Response $response): bool => $response->isSuccessful()));
 
         $this->limitPaginationToTheContract();
     }

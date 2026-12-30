@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: نظام إدارة التوزيع والمندوبين — API
-  version: 4.24.0
+  version: 4.25.0
   description: 'عقد الواجهات لنظام إدارة التوزيع والمندوبين — Bellaby (عبر Trust).
 
     الباك إند Laravel (API فقط)، الويب Next.js، تطبيق المندوب React Native (Expo) يُوزَّع APK.
@@ -38,6 +38,18 @@ info:
     - إصدار التطبيق: يرسل تطبيق المندوب الترويسة `X-App-Version` (`MAJOR.MINOR.PATCH`) مع كل طلب. إن كان أقدم من `min_app_version` رجع 426 `app_update_required`
     على أي طلب بتوكن المندوب، عدا `/mobile/sync/push` و`/uploads` و`/mobile/config`. بدون الترويسة، أو بصيغة غير صحيحة، يُعتمد آخر إصدار عُرف للجهاز. مسارات
     الدخول لا تُرفض.
+
+
+    ## تغييرات 4.25.0 (كانون الأول 2026)
+
+
+    - مسارات `/public` عاملة، بلا مصادقة.
+
+    - `GET /public/pages/{slug}` يرجّع `PublicSitePage`: فيه `featured_products` (منتجات كاملة) بدل `featured_item_ids`.
+
+    - `POST /public/contact`: `captcha_token` من Cloudflare Turnstile، و5 رسائل في الساعة من العنوان نفسه. يُرسل من متصفح الزائر مباشرة.
+
+    - `GET /public/where-to-buy`: `phone` قد يكون null، و422 لمحافظة بصيغة غير صحيحة.
 
 
     ## تغييرات 4.24.0 (كانون الأول 2026)
@@ -8933,6 +8945,7 @@ paths:
     get:
       tags: [Public Website]
       summary: بيانات عامة وعبارة الرضاعة الطبيعية
+      description: '`breastfeeding_notice` نص فارغ إلى أن تُكتب في الإعدادات.'
       security: []
       responses:
         '200':
@@ -8947,6 +8960,7 @@ paths:
     get:
       tags: [Public Website]
       summary: الرئيسية / من نحن
+      description: 'آخر ما حفظه IT. `featured_products` بترتيب IT، بلا ما أُخفي أو أُوقف بعد اختياره.'
       security: []
       parameters:
       - name: slug
@@ -8963,12 +8977,13 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: {$ref: '#/components/schemas/SitePage'}
+                  data: {$ref: '#/components/schemas/PublicSitePage'}
         '404': {$ref: '#/components/responses/NotFound'}
   /public/products:
     get:
       tags: [Public Website]
       summary: المنتجات
+      description: 'المنتجات الفعّالة بعلامة `show_on_site`، بترتيب الاسم.'
       security: []
       responses:
         '200':
@@ -8985,6 +9000,7 @@ paths:
     get:
       tags: [Public Website]
       summary: صفحة منتج
+      description: '404 لمنتج موقوف أو مخفي.'
       security: []
       parameters:
       - name: slug
@@ -9005,6 +9021,7 @@ paths:
     get:
       tags: [Public Website]
       summary: أين تجد منتجاتنا
+      description: 'المحافظات التي فيها وكيل فعّال بعلامة `show_on_site`، بترتيب الاسم. الوكيل في أكثر من محافظة يظهر في كل منها.'
       security: []
       parameters:
       - {$ref: '#/components/parameters/GovernorateId'}
@@ -9028,11 +9045,13 @@ paths:
                             type: object
                             properties:
                               name: {type: string}
-                              phone: {type: string}
+                              phone: {type: string, nullable: true, description: هاتف الموقع في ملف الوكيل}
+        '422': {$ref: '#/components/responses/ValidationError'}
   /public/contact:
     post:
       tags: [Public Website]
       summary: تواصل معنا
+      description: '`captcha_token` رمز Cloudflare Turnstile، صالح لتحقق واحد. رمز مرفوض: 422 على `captcha_token`، ويطلب الموقع رمزًا جديدًا. `phone`: سبعة أرقام على الأقل، ويقبل `+` والمسافة والشرطة. الحد 5 رسائل مقبولة في الساعة من عنوان IP نفسه، ثم 429 مع `Retry-After`. يُرسل من متصفح الزائر مباشرة، لأن الحد على عنوانه.'
       security: []
       requestBody:
         required: true
@@ -9047,7 +9066,7 @@ paths:
                   type: string
                   enum: [INQUIRY, PHARMACY_PURCHASE, COMPLAINT]
                 message: {type: string, maxLength: 2000}
-                captcha_token: {type: string}
+                captcha_token: {type: string, maxLength: 2048}
               required: [name, phone, type, message, captcha_token]
       responses:
         '201': {description: OK}
@@ -12780,6 +12799,55 @@ components:
         featured_item_ids:
           type: array
           items: {type: integer}
+        images:
+          type: array
+          items: {$ref: '#/components/schemas/Attachment'}
+        seo_title: {type: string, nullable: true}
+        seo_description: {type: string, nullable: true}
+        updated_at: {type: string, format: date-time, readOnly: true}
+    PublicSitePage:
+      type: object
+      properties:
+        slug:
+          type: string
+          enum: [home, about]
+        title: {type: string}
+        sections:
+          type: array
+          items:
+            type: object
+            required: [type]
+            properties:
+              id: {type: string, description: معرّف ثابت للقسم}
+              type:
+                type: string
+                enum: [hero, text, image_text, products, cta, stats]
+              title: {type: string, nullable: true}
+              body: {type: string, nullable: true, description: نص (Markdown خفيف)}
+              image:
+                type: object
+                allOf:
+                - {$ref: '#/components/schemas/Attachment'}
+                nullable: true
+              button:
+                type: object
+                nullable: true
+                properties:
+                  label: {type: string}
+                  href: {type: string}
+              items:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    label: {type: string}
+                    value: {type: string}
+                description: لـ stats
+              order: {type: integer}
+          description: الأقسام بأنواع ثابتة؛ تُضاف وتُحذف ويُعاد ترتيبها بـ order. products يعرض featured_products
+        featured_products:
+          type: array
+          items: {$ref: '#/components/schemas/PublicProduct'}
         images:
           type: array
           items: {$ref: '#/components/schemas/Attachment'}

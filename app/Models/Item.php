@@ -85,6 +85,16 @@ class Item extends Model
     }
 
     /**
+     * What visitors of the website may see: products alone.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOnSite(Builder $query): void
+    {
+        $query->where(['type' => ItemType::Product, 'is_active' => true, 'show_on_site' => true]);
+    }
+
+    /**
      * @return BelongsTo<Upload, $this>
      */
     public function image(): BelongsTo

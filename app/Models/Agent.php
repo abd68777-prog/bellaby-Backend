@@ -88,6 +88,16 @@ class Agent extends Model
     }
 
     /**
+     * What visitors of the website may see.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOnSite(Builder $query): void
+    {
+        $query->where(['is_active' => true, 'show_on_site' => true]);
+    }
+
+    /**
      * The units available at the agency: on hand, less what is held.
      *
      * @param  Builder<self>  $query
